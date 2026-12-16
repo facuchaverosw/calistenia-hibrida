@@ -22,6 +22,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
 a { color: var(--ink) }
 .wrap { max-width: 1280px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)) }
 header { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; background: var(--panel); border-bottom: 1px solid var(--line) }
+body.alumno > header { display: none } /* el alumno ve su propia cabecera con el logo */
 header .wrap { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; padding-block: 10px }
 .brand { display: flex; align-items: center; gap: 10px; font-family: var(--display); font-weight: 700; font-size: 19px; letter-spacing: .04em; text-transform: uppercase; white-space: nowrap }
 .chlogo { width: 36px; height: 36px; flex: none; display: block }
@@ -3918,7 +3919,7 @@ async function salir() { await sb.auth.signOut(); location.reload(); }
   const q = new URLSearchParams(location.search); let aid = q.get("a"), k = q.get("k");
   try { if (aid && k) localStorage.setItem("ch_alumno", JSON.stringify({ aid, k })); else { const g = JSON.parse(localStorage.getItem("ch_alumno") || "null"); if (g && !(await sb.auth.getSession()).data.session) { aid = g.aid; k = g.k; } } } catch (er) {}
   if (aid && k) {
-    S.modoAlumno = true; S.editor = false; est.textContent = "";
+    S.modoAlumno = true; S.editor = false; est.textContent = ""; document.body.classList.add("alumno");
     const r = await sb.rpc("alumno_datos", { a_id: aid, a_clave: k });
     if (r.error || !r.data) { S.cargado = true; S.linkMalo = true; render(); return; }
     const D = r.data; S.alumnos = [D.alumno]; S.programas = (D.programas || []).map(p => ({ ...p, dias: p.dias || [] })); S.logs = D.logs || []; S.reportes = D.reportes || []; S.seguimiento = D.seguimiento || []; S.rutas = D.rutas || [];
