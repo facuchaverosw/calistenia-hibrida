@@ -369,6 +369,13 @@ table.xl input.cel:hover { border-color: var(--line) } table.xl input.cel:focus 
 #cli-reloj .re-in { display: grid; gap: 14px; text-align: center } #cli-reloj .re-in .lbl { color: inherit; opacity: .7 }
 #cli-reloj .re-min { font-size: 22px } #cli-reloj .re-seg { font-size: 96px; font-weight: 700; line-height: 1 } #cli-reloj .re-obj { font-size: 20px; opacity: .85 }
 .prog-card svg { width: 100%; height: auto }
+
+.libq { min-width: 260px; flex: 1 1 260px }
+.vdet.yt summary { display: inline-flex; align-items: center; gap: 6px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 10px; font-weight: 600; cursor: pointer; list-style: none }
+.vdet.yt summary::-webkit-details-marker { display: none }
+.vdet.yt[open] summary { margin-bottom: 8px }
+.ytbox { position: relative; width: 100%; aspect-ratio: 16 / 9; max-width: 100%; border-radius: 12px; overflow: hidden; background: #000 }
+.ytbox iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0 }
 </style>
 
 <header><div class="wrap">
@@ -554,7 +561,8 @@ function sincVideos() { if (S.modoAlumno || !S.editor || !S.videos?.length) retu
 /* video subido a la app: se reproduce adentro, sin salir */
 const archDe = ex => libDe(ex)?.archivo || "";
 const reproductor = (id, txt = "▶ Ver video") => `<details class="vdet"><summary>${txt}</summary><video class="vplayer" controls playsinline preload="metadata" src="/_blob/${esc(id)}#t=0.1"></video></details>`;
-const videoHTML = ex => { if (ex.archivo) return reproductor(ex.archivo); const f = archDe(ex); if (f && !linkOk(ex.video)) return reproductor(f); const u = vidDe(ex); return u ? `<a class="vid" href="${esc(u)}" target="_blank" rel="noopener">▶ Video${linkOk(ex.video) ? "" : " (biblioteca)"}</a>` : ""; };
+const ytId = u => { const m = String(u || "").match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/|embed\/|live\/))([A-Za-z0-9_-]{11})/); return m ? m[1] : ""; };
+const videoHTML = ex => { const yt = ytId(vidDe(ex)); if (yt && !ex.archivo) return `<details class="vdet yt" data-yt="${yt}"><summary>▶ Ver cómo se hace</summary><div class="ytbox"></div><a class="small muted" href="https://youtu.be/${yt}" target="_blank" rel="noopener">Abrir en YouTube</a></details>`; if (ex.archivo) return reproductor(ex.archivo); const f = archDe(ex); if (f && !linkOk(ex.video)) return reproductor(f); const u = vidDe(ex); return u ? `<a class="vid" href="${esc(u)}" target="_blank" rel="noopener">▶ Video${linkOk(ex.video) ? "" : " (biblioteca)"}</a>` : ""; };
 /* selectores para no escribir a mano el esfuerzo */
 const selEsf = (name, val, tipo, aria) => { const v = val == null || val === "" ? "" : String(num(val));
   const ops = tipo === "rir" ? [["0", "0 · fallo"], ["1", "1"], ["2", "2"], ["3", "3"], ["4", "4"], ["5", "5+"]]
@@ -1186,7 +1194,15 @@ function diaHTML(p, a, d, di, w) {
       <button class="sm" data-act="addex" data-id="${di}">+ Ejercicio</button></div></article>`;
 }
 
-const addSelHTML = di => `<select aria-label="Ejercicio a agregar" id="add-${di}" style="width:auto">${opt([["fuerza:dominada", "Dominada lastrada"], ["fuerza:fondos", "Fondos lastrados"], ["fuerza:sentadilla", "Sentadilla"], ["fuerza:muscleup", "Muscle up lastrado"], ["fuerza:pesomuerto", "Peso muerto"], ["fuerza:banco", "Press banca"], ["fuerza:hipthrust", "Hip thrust"]].concat(Object.entries(SKILLS).map(([k, s]) => ["estatico:" + k, s.nombre + " (hold)"])).concat([["estatico:libre", "Otro estático (segundos)"], ["accesorio:", "Ejercicio en reps"], ["accesorio:seg", "Ejercicio en segundos"]]), "")}<optgroup label="Tren inferior">${opt(TREN_INF.map(x => ["inf:" + x, x]), "")}</optgroup>${S.videos.length ? `<optgroup label="De tu biblioteca">${opt(S.videos.slice().sort((x, y) => (x.nombre || "").localeCompare(y.nombre || "")).map(v => ["lib:" + v.id, v.nombre || "Sin nombre"]), "")}</optgroup>` : ""}</select>`;
+const addSelHTML = di => `<input class="libq" id="addq-${di}" list="libdl" placeholder="🔎 Buscar en tu biblioteca (ej: dominada)" aria-label="Buscar ejercicio de la biblioteca" autocomplete="off">${libDL()}<select aria-label="Ejercicio a agregar" id="add-${di}" style="width:auto">${opt([["fuerza:dominada", "Dominada lastrada"], ["fuerza:fondos", "Fondos lastrados"], ["fuerza:sentadilla", "Sentadilla"], ["fuerza:muscleup", "Muscle up lastrado"], ["fuerza:pesomuerto", "Peso muerto"], ["fuerza:banco", "Press banca"], ["fuerza:hipthrust", "Hip thrust"]].concat(Object.entries(SKILLS).map(([k, s]) => ["estatico:" + k, s.nombre + " (hold)"])).concat([["estatico:libre", "Otro estático (segundos)"], ["accesorio:", "Ejercicio en reps"], ["accesorio:seg", "Ejercicio en segundos"]]), "")}<optgroup label="Tren inferior">${opt(TREN_INF.map(x => ["inf:" + x, x]), "")}</optgroup>${S.videos.length ? `<optgroup label="De tu biblioteca">${opt(S.videos.slice().sort((x, y) => (x.nombre || "").localeCompare(y.nombre || "")).map(v => ["lib:" + v.id, v.nombre || "Sin nombre"]), "")}</optgroup>` : ""}</select>`;
+/* lista de ejercicios de la biblioteca para el buscador (una sola por página) */
+function libDL() { if (S._libdl === render.n) return ""; S._libdl = render.n;
+  return `<datalist id="libdl">${[...S.videos].filter(v => v.nombre).sort((a, b) => a.nombre.localeCompare(b.nombre)).map(v => `<option value="${esc(v.nombre)}">${esc(v.categoria || "")}</option>`).join("")}</datalist>`; }
+document.addEventListener("change", e => { const t = e.target; if (!t.id?.startsWith("addq-")) return;
+  const di = t.id.slice(5), v = S.videos.find(x => norm(x.nombre) === norm(t.value)); if (!v) { toast("No está en tu biblioteca: elegilo de la lista que aparece mientras escribís"); return; }
+  const sel = $("#add-" + di); if (!sel) return; let o = [...sel.options].find(x => x.value === "lib:" + v.id);
+  if (!o) { o = document.createElement("option"); o.value = "lib:" + v.id; sel.appendChild(o); }
+  sel.value = "lib:" + v.id; ACT.addex(di); toast(`Agregado: ${v.nombre}${v.link ? " · con su video" : ""}`); render(true); });
 /* ——— PLANIFICACIÓN Y VOLUMEN ——— */
 const finProg = p => { if (!p.inicio) return null; const d = new Date(p.inicio + "T12:00:00"); d.setDate(d.getDate() + p.semanas * 7 - 1); return d.toISOString().slice(0, 10); };
 const TONO = { fuerza_base: .55, fuerza: .85, hipertrofia: .35, especifico: .7, peaking: 1, tapering: .45, descarga: .18, restauracion: .25 };
@@ -2720,7 +2736,7 @@ function simReporteTexto() {
 }
 
 /* ——— render ——— */
-function render(force) {
+function render(force) { render.n = (render.n || 0) + 1;
   if (!force && (editando() || (S.regDirty && (ruta() === "registrar" || ruta().startsWith("ver-"))))) { S.dirty = true; return; }
   if (!force && (document.getElementById("an-v") || document.getElementById("cmp-a"))) { S.dirty = true; return; }
   S.dirty = false;
@@ -3698,6 +3714,7 @@ Object.assign(ACT, {
 });
 
 /* ——— cambios en campos ——— */
+document.addEventListener("toggle", e => { const d = e.target; if (d.classList?.contains("yt")) { const b = d.querySelector(".ytbox"); if (d.open && b && !b.firstChild) b.innerHTML = `<iframe src="https://www.youtube-nocookie.com/embed/${d.dataset.yt}?rel=0&playsinline=1" title="Video del ejercicio" allow="accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowfullscreen loading="lazy"></iframe>`; if (!d.open && b) b.innerHTML = ""; } }, true);
 document.addEventListener("toggle", e => { if (e.target.classList?.contains("nivel")) S.nivelAbierto = e.target.open; }, true);
 const debs = {}; function deb(k, fn) { clearTimeout(debs[k]); debs[k] = setTimeout(fn, 600); }
 function focoTras(sel, pos) { const n = $(sel); if (!n) return; n.focus();
