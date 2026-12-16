@@ -545,7 +545,12 @@ function libDe(ex) {
   c.sort((a, b) => norm(b.nombre).length - norm(a.nombre).length);
   return c[0] || null;
 }
-function vidDe(ex) { if (linkOk(ex.video)) return ex.video.trim(); const l = libDe(ex); return linkOk(l?.link) ? l.link.trim() : ""; }
+function vidDe(ex) { if (linkOk(ex.video)) return ex.video.trim(); const l = libDe(ex); if (linkOk(l?.link)) return l.link.trim(); return linkOk(ex.vlib) ? ex.vlib.trim() : ""; }
+/* el alumno no lee tu biblioteca: cada ejercicio del programa guarda una copia del link de su video (vlib) */
+function sincVideos() { if (S.modoAlumno || !S.editor || !S.videos?.length) return;
+  for (const p of S.programas) { let cambio = false;
+    for (const d of p.dias || []) for (const ex of d.ejercicios || []) { const l = libDe(ex), u = linkOk(l?.link) ? l.link.trim() : ""; if ((ex.vlib || "") !== u) { if (u) ex.vlib = u; else delete ex.vlib; cambio = true; } }
+    if (cambio) guardarProg(p); } }
 /* video subido a la app: se reproduce adentro, sin salir */
 const archDe = ex => libDe(ex)?.archivo || "";
 const reproductor = (id, txt = "▶ Ver video") => `<details class="vdet"><summary>${txt}</summary><video class="vplayer" controls playsinline preload="metadata" src="/_blob/${esc(id)}#t=0.1"></video></details>`;
@@ -3944,8 +3949,9 @@ async function salir() { await sb.auth.signOut(); location.reload(); }
     if (igual) { listos.add(col); return; }
     if (col === "programas") nuevos.forEach(n => { n.dias = n.dias || []; if (timers[n.id]?.pend) { const v = S.programas.find(x => x.id === n.id); if (v) Object.assign(n, { dias: v.dias, nombre: v.nombre, inicio: v.inicio, bloque: v.bloque, semanas: v.semanas }); } });
     S[col] = nuevos; listos.add(col);
+    if ((col === "programas" || col === "videos") && S.colsOk) setTimeout(sincVideos, 1500);
     if (listos.size >= COLS.length) S.colsOk = true;
-    if (listos.size >= COLS.length && !S.cargado) { S.cargado = true; clearTimeout(timer); est.textContent = "Guardado en la nube"; }
+    if (listos.size >= COLS.length && !S.cargado) { S.cargado = true; clearTimeout(timer); est.textContent = "Guardado en la nube"; setTimeout(sincVideos, 1500); }
     render();
   }, err => { est.textContent = "Error al leer " + col; S.err = err?.message || ""; });
   COLS.forEach(sub);
