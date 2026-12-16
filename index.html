@@ -554,6 +554,15 @@ function libDe(ex) {
 }
 function vidDe(ex) { if (linkOk(ex.video)) return ex.video.trim(); const l = libDe(ex); if (linkOk(l?.link)) return l.link.trim(); return linkOk(ex.vlib) ? ex.vlib.trim() : ""; }
 /* el alumno no lee tu biblioteca: cada ejercicio del programa guarda una copia del link de su video (vlib) */
+/* carga única: reemplaza tu programa (alumno "Facu…") por la semana 25 de tu planilla FACU 2026 */
+async function aplicarSeed() { if (S.modoAlumno || !S.editor || aplicarSeed.hecho) return; aplicarSeed.hecho = true;
+  try { const r = await fetch("seed-s25.json", { cache: "no-store" }); if (!r.ok) return; const J = await r.json();
+    const yo = S.alumnos.filter(a => /facu/.test(norm(nombreAl(a)))); if (!yo.length) return;
+    const progs = S.programas.filter(p => yo.some(a => a.id === p.alumno)).sort((x, y) => (y.inicio || "").localeCompare(x.inicio || ""));
+    const p = progs[0]; if (!p || p.seed === J.seed || progs.some(x => x.seed === J.seed)) return;
+    p.dias = J.dias; p.nombre = J.nombre; p.semanas = J.semanas; p.seed = J.seed;
+    guardarProg(p); guardar("programas", p.id, { seed: J.seed }); toast("Cargué la semana 25 de tu planilla en tu programa"); render(true);
+  } catch (e) {} }
 function sincVideos() { if (S.modoAlumno || !S.editor || !S.videos?.length) return;
   for (const p of S.programas) { let cambio = false;
     for (const d of p.dias || []) for (const ex of d.ejercicios || []) { const l = libDe(ex), u = linkOk(l?.link) ? l.link.trim() : ""; if ((ex.vlib || "") !== u) { if (u) ex.vlib = u; else delete ex.vlib; cambio = true; } }
@@ -3970,7 +3979,7 @@ async function salir() { await sb.auth.signOut(); location.reload(); }
     S[col] = nuevos; listos.add(col);
     if ((col === "programas" || col === "videos") && S.colsOk) setTimeout(sincVideos, 1500);
     if (listos.size >= COLS.length) S.colsOk = true;
-    if (listos.size >= COLS.length && !S.cargado) { S.cargado = true; clearTimeout(timer); est.textContent = "Guardado en la nube"; setTimeout(sincVideos, 1500); }
+    if (listos.size >= COLS.length && !S.cargado) { S.cargado = true; clearTimeout(timer); est.textContent = "Guardado en la nube"; setTimeout(sincVideos, 1500); setTimeout(aplicarSeed, 2500); }
     render();
   }, err => { est.textContent = "Error al leer " + col; S.err = err?.message || ""; });
   COLS.forEach(sub);
