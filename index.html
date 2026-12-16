@@ -3940,7 +3940,9 @@ async function salir() { await sb.auth.signOut(); location.reload(); }
   if (!sb) { S.cargado = true; S.err = "No se pudo cargar la conexión. Revisá internet y recargá."; render(); return; }
   /* ¿es un alumno? el link trae ?a=…&k=… (y queda guardado por si abre desde el ícono) */
   const q = new URLSearchParams(location.search); let aid = q.get("a"), k = q.get("k");
-  try { if (aid && k) localStorage.setItem("ch_alumno", JSON.stringify({ aid, k })); else { const g = JSON.parse(localStorage.getItem("ch_alumno") || "null"); if (g && !(await sb.auth.getSession()).data.session) { aid = g.aid; k = g.k; } } } catch (er) {}
+  /* ?coach=1: entrar como coach aunque este celu tenga guardado un link de alumno */
+  if (q.get("coach")) { aid = k = null; try { localStorage.removeItem("ch_alumno"); } catch (er) {} history.replaceState(null, "", SITE_URL); }
+  else try { if (aid && k) localStorage.setItem("ch_alumno", JSON.stringify({ aid, k })); else { const g = JSON.parse(localStorage.getItem("ch_alumno") || "null"); if (g && !(await sb.auth.getSession()).data.session) { aid = g.aid; k = g.k; } } } catch (er) {}
   if (aid && k) {
     S.modoAlumno = true; S.editor = false; est.textContent = ""; document.body.classList.add("alumno");
     const r = await sb.rpc("alumno_datos", { a_id: aid, a_clave: k });
