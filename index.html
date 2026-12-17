@@ -5,6 +5,10 @@
 if (!/[?&]a=/.test(location.search)) { const l = document.createElement("link"); l.rel = "manifest"; l.href = "manifest.webmanifest"; document.head.appendChild(l); }</script>
 <style>:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif}img{max-width:100%}[hidden]{display:none!important}.pnh { display: flex; align-items: flex-start; justify-content: space-between; gap: 6px; } .pnh .x { flex: none; }
 th.addsem { white-space: nowrap; }
+.nmac { display: grid; grid-template-columns: repeat(auto-fit, minmax(70px, 1fr)); gap: 10px; }
+.nmac div { display: flex; flex-direction: column; } .nmac b { font-size: 22px; } .nmac span { font-size: 12px; color: var(--muted); }
+.nlist { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; } .nlist li { display: flex; justify-content: space-between; gap: 10px; border-top: 1px solid var(--line); padding-top: 6px; }
+.nutri-t td:first-child { min-width: 220px; } .nutri-t input { width: 100%; }
 </style>
 <title>Calistenia Híbrida</title></head><body>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -907,11 +911,102 @@ function alumnosHTML() {
     <section>${a ? perfilHTML(a) : `<div class="panel empty"><h2>Sumá tu primer alumno</h2><p class="muted">Cargás su ficha, sus RM y su nivel en cada estático.</p><button class="pri" data-act="nuevoal">+ Alumno</button></div>`}</section>
   </div>`;
 }
+
+/* ——— ALIMENTACIÓN: plan de comidas con calorías (lo arma el coach) y peso corporal semanal (lo anota el alumno) ——— */
+const ACTIV = [["1.2", "Sedentario, solo entrena"], ["1.375", "Poco activo"], ["1.55", "Activo · entrena 3 a 5 días"], ["1.725", "Muy activo · entrena 6 o 7 días"], ["1.9", "Trabajo físico + entreno"]];
+const OBJN = [["-20", "Bajar grasa · −20%"], ["-10", "Bajar grasa suave · −10%"], ["0", "Mantener"], ["10", "Ganar músculo · +10%"], ["15", "Ganar músculo · +15%"]];
+const kcalMac = (pr, c, g) => Math.round((num(pr) || 0) * 4 + (num(c) || 0) * 4 + (num(g) || 0) * 9);
+const pesosDe = alId => (S.pesos || []).filter(x => x.alumno === alId && num(x.kg)).sort((x, y) => (x.fecha || "").localeCompare(y.fecha || ""));
+const pesoSemana = alId => pesosDe(alId).find(x => (x.sem || lunesDe(x.fecha)) === lunesDe(hoyISO()));
+const nutriVisible = a => { const n = a?.nutri; return !!n && n.visible !== false && (num(n.kcal) || (n.comidas || []).some(c => (c.items || []).length)); };
+const totComida = c => (c.items || []).reduce((t, it) => ({ kcal: t.kcal + (num(it.kcal) || 0), p: t.p + (num(it.p) || 0) }), { kcal: 0, p: 0 });
+const totNutri = n => (n.comidas || []).reduce((t, c) => { const x = totComida(c); return { kcal: t.kcal + x.kcal, p: t.p + x.p }; }, { kcal: 0, p: 0 });
+function nutriSug(a) {
+  const n = a.nutri || {}, peso = num(pesosDe(a.id).at(-1)?.kg) ?? num(a.peso), alt = num(a.altura), edad = a.nacimiento ? Math.floor(diasDesde(a.nacimiento) / 365.25) : num(n.edad);
+  if (!peso || !alt || !edad) return { peso, falta: [!peso && "peso", !alt && "altura", !edad && "fecha de nacimiento"].filter(Boolean) };
+  const bmr = 10 * peso + 6.25 * alt - 5 * edad + (a.sexo === "f" ? -161 : 5), mant = bmr * +(n.act || "1.55");
+  const kcal = Math.round(mant * (1 + +(n.obj ?? "0") / 100) / 10) * 10, pr = Math.round(peso * 2), g = Math.round(peso * 0.9), c = Math.max(0, Math.round((kcal - pr * 4 - g * 9) / 4));
+  return { peso, edad, mant: Math.round(mant / 10) * 10, kcal, p: pr, c, g };
+}
+function pesoGrafHTML(pts, titulo) {
+  if (!pts.length) return "";
+  const W = 320, H = 120, P = 22, vs = pts.map(x => num(x.kg)), mn = Math.min(...vs), mx = Math.max(...vs), rg = mx - mn || 1;
+  const X = i => P + (pts.length === 1 ? (W - 2 * P) / 2 : i * (W - 2 * P) / (pts.length - 1)), Y = v => H - P - (v - mn) / rg * (H - 2 * P);
+  const d = pts.map((x, i) => (i ? "L" : "M") + X(i).toFixed(1) + " " + Y(num(x.kg)).toFixed(1)).join(" "), dif = vs.at(-1) - vs[0];
+  return `<div class="stack" style="gap:6px;max-width:480px"><div class="row" style="justify-content:space-between;align-items:baseline"><b>${esc(titulo)}</b><span class="mono" style="font-weight:700">${fmt(vs.at(-1))} kg</span></div>
+    <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(titulo)}: de ${fmt(vs[0])} a ${fmt(vs.at(-1))} kg"><path d="${d}" fill="none" stroke="var(--ink)" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>${pts.map((x, i) => `<circle cx="${X(i).toFixed(1)}" cy="${Y(num(x.kg)).toFixed(1)}" r="3.5" fill="var(--ink)"><title>${fechaTxt(x.fecha)} · ${fmt(num(x.kg))} kg</title></circle>`).join("")}</svg>
+    <span class="muted small">${pts.length} ${pts.length === 1 ? "semana" : "semanas"} · ${dif > 0 ? `+${fmt(Math.round(dif * 10) / 10)} kg` : dif < 0 ? `−${fmt(Math.round(-dif * 10) / 10)} kg` : "sin cambios"} desde el ${fechaTxt(pts[0].fecha)}</span></div>`;
+}
+/* coach: pestaña Alimentación en la ficha del alumno */
+function nutriHTML(a) {
+  const n = a.nutri || {}, sg = nutriSug(a), pz = pesosDe(a.id), ult = pz.at(-1), tot = totNutri(n), macK = kcalMac(n.p, n.c, n.g);
+  const nin = (k, l, u, ph = "") => `<div class="field" style="width:130px"><label class="lbl" for="nf-${k}">${l}</label><div class="row" style="gap:6px;flex-wrap:nowrap"><input id="nf-${k}" data-nf="${k}" value="${esc(n[k] ?? "")}" inputmode="decimal" placeholder="${ph}"><span class="muted small">${u}</span></div></div>`;
+  const otros = S.alumnos.filter(x => x.id !== a.id && x.nutri && ((x.nutri.comidas || []).length || x.nutri.kcal));
+  const comidas = (n.comidas || []).map((c, ci) => { const tc = totComida(c);
+    return `<div class="panel stack nutri-com" style="gap:8px"><div class="row" style="gap:8px;flex-wrap:nowrap"><input aria-label="Nombre de la comida" data-nm="${ci}" value="${esc(c.nombre || "")}" placeholder="Desayuno" style="font-weight:700;flex:1;min-width:0">
+        <span class="mono small" data-ntc="${ci}">${fmt(tc.kcal)} kcal · ${fmt(tc.p)} g prot.</span><button class="x" aria-label="Quitar comida" data-act="nutridelcom" data-id="${ci}">×</button></div>
+      <div class="tw"><table class="xl nutri-t"><thead><tr><th>Alimento y cantidad</th><th>kcal</th><th>Prot. (g)</th><th></th></tr></thead><tbody>
+        ${(c.items || []).map((it, ii) => `<tr><td><input aria-label="Alimento" data-ni="${ci}.${ii}" data-f="txt" value="${esc(it.txt || "")}" placeholder="Ej: 3 huevos + 2 tostadas integrales"></td><td><input class="cel" aria-label="kcal" data-ni="${ci}.${ii}" data-f="kcal" value="${esc(it.kcal ?? "")}" inputmode="decimal"></td><td><input class="cel" aria-label="Proteína" data-ni="${ci}.${ii}" data-f="p" value="${esc(it.p ?? "")}" inputmode="decimal"></td><td><button class="x" aria-label="Quitar alimento" data-act="nutridelitem" data-id="${ci}.${ii}">×</button></td></tr>`).join("")}
+      </tbody></table></div><div><button class="sm" data-act="nutriadditem" data-id="${ci}">+ Alimento</button></div></div>`; }).join("");
+  return `<div class="stack">
+    <div class="panel stack"><div class="row" style="justify-content:space-between"><h3 style="margin:0">Calorías y macros</h3>
+        <label class="chk small"><input type="checkbox" data-nfv ${n.visible !== false ? "checked" : ""}> Mostrarlo en la app del alumno</label></div>
+      <div class="fields">
+        <div class="field"><label class="lbl" for="nf-sexo">Sexo</label><select id="nf-sexo" data-af="sexo">${opt([["m", "Hombre"], ["f", "Mujer"]], a.sexo || "m")}</select></div>
+        <div class="field wide"><label class="lbl" for="nf-act">Actividad</label><select id="nf-act" data-nf="act">${opt(ACTIV, n.act || "1.55")}</select></div>
+        <div class="field wide"><label class="lbl" for="nf-obj">Objetivo</label><select id="nf-obj" data-nf="obj">${opt(OBJN, n.obj ?? "0")}</select></div></div>
+      ${sg.kcal ? `<p class="small">Con ${fmt(sg.peso)} kg, ${fmt(num(a.altura))} cm y ${sg.edad} años: mantenimiento ≈ <b>${fmt(sg.mant)} kcal</b>. Para el objetivo: <b>${fmt(sg.kcal)} kcal</b> · ${sg.p} g proteína · ${sg.c} g carbos · ${sg.g} g grasas.
+          <button class="sm" data-act="nutrisug">Usar estos valores</button></p>`
+        : `<p class="muted small">Para calcular las calorías faltan ${sg.falta.join(", ")} en la ficha. Igual podés cargarlas a mano.</p>`}
+      <div class="row" style="gap:12px;align-items:flex-end">${nin("kcal", "Calorías por día", "kcal")}${nin("p", "Proteína", "g")}${nin("c", "Carbohidratos", "g")}${nin("g", "Grasas", "g")}</div>
+      <p class="muted small" data-nmac>${macK ? `Los macros suman ${fmt(macK)} kcal${num(n.kcal) ? ` (objetivo ${fmt(num(n.kcal))})` : ""}.` : ""}</p>
+    </div>
+    <div class="row" style="justify-content:space-between;align-items:baseline"><h3 style="margin:0">Comidas del día</h3><span class="mono small" data-ntot>${tot.kcal ? `Total ${fmt(tot.kcal)} kcal · ${fmt(tot.p)} g prot.${num(n.kcal) ? ` de ${fmt(num(n.kcal))} kcal` : ""}` : ""}</span></div>
+    ${comidas || `<div class="panel empty"><p class="muted">Todavía no hay comidas cargadas.</p><button data-act="nutribase">Empezar con 4 comidas</button></div>`}
+    <div class="row"><button data-act="nutriaddcom">+ Comida</button>${otros.length ? `<select id="nutri-copia" aria-label="Copiar plan de otro alumno" style="width:auto">${opt([["", "Copiar el plan de…"]].concat(otros.map(x => [x.id, nombreAl(x)])), "")}</select>` : ""}</div>
+    <div class="panel stack"><label class="lbl" for="nf-notas">Indicaciones para el alumno</label><textarea id="nf-notas" data-nf="notas" rows="3" placeholder="Ej: tomá 3 litros de agua, los fines de semana podés cambiar la cena, creatina 5 g por día">${esc(n.notas || "")}</textarea></div>
+    <div class="panel stack"><h3 style="margin:0">Peso corporal semanal</h3>
+      ${pz.length ? pesoGrafHTML(pz, "Peso que anotó") + `<div class="tw"><table class="xl"><thead><tr><th>Semana</th><th>Peso</th><th>Cambio</th></tr></thead><tbody>${pz.slice().reverse().map((x, i, arr) => { const prev = arr[i + 1], df = prev ? num(x.kg) - num(prev.kg) : null; return `<tr><td>${fechaTxt(x.fecha)}</td><td class="mono">${fmt(num(x.kg))} kg</td><td class="mono">${df == null ? "—" : (df > 0 ? "+" : df < 0 ? "−" : "") + fmt(Math.round(Math.abs(df) * 10) / 10)}</td></tr>`; }).join("")}</tbody></table></div>
+        ${num(ult.kg) !== num(a.peso) ? `<div><button class="sm" data-act="nutripesoficha">Pasar ${fmt(num(ult.kg))} kg a la ficha</button> <span class="muted small">Así los cálculos de lastre y calorías usan el peso nuevo.</span></div>` : ""}`
+        : `<p class="muted small">El alumno anota su peso una vez por semana desde su app (pestaña Progreso). Todavía no anotó ninguno.</p>`}
+    </div></div>`;
+}
+function nutriSet(a, d, v) {
+  const n = a.nutri = a.nutri || {};
+  if (d.nf) n[d.nf] = ["notas", "act", "obj"].includes(d.nf) ? v : num(v);
+  else if (d.nm != null) { const c = n.comidas?.[+d.nm]; if (c) c.nombre = v; }
+  else if (d.ni) { const [ci, ii] = d.ni.split(".").map(Number), it = n.comidas?.[ci]?.items?.[ii]; if (it) it[d.f] = d.f === "txt" ? v : num(v); }
+  deb("nutri" + a.id, () => guardar("alumnos", a.id, { nutri: a.nutri }));
+  const tot = totNutri(n), macK = kcalMac(n.p, n.c, n.g), el = document.querySelector("[data-ntot]"), em = document.querySelector("[data-nmac]");
+  if (el) el.textContent = tot.kcal ? `Total ${fmt(tot.kcal)} kcal · ${fmt(tot.p)} g prot.${num(n.kcal) ? ` de ${fmt(num(n.kcal))} kcal` : ""}` : "";
+  if (em) em.textContent = macK ? `Los macros suman ${fmt(macK)} kcal${num(n.kcal) ? ` (objetivo ${fmt(num(n.kcal))})` : ""}.` : "";
+  (n.comidas || []).forEach((c, ci) => { const x = document.querySelector(`[data-ntc="${ci}"]`), tc = totComida(c); if (x) x.textContent = `${fmt(tc.kcal)} kcal · ${fmt(tc.p)} g prot.`; });
+}
+const guardarNutri = a => guardar("alumnos", a.id, { nutri: a.nutri || {} });
+/* alumno: su plan y su peso */
+function cliNutriHTML(a) {
+  const n = a.nutri || {}, tot = totNutri(n);
+  if (!nutriVisible(a)) return `<div class="panel empty"><h3>Tu coach todavía no cargó tu alimentación</h3></div>`;
+  return `<div class="stack">
+    ${num(n.kcal) ? `<div class="panel stack" style="gap:10px"><span class="lbl">Por día</span><div class="nmac"><div><b class="mono">${fmt(num(n.kcal))}</b><span>kcal</span></div>${num(n.p) ? `<div><b class="mono">${fmt(num(n.p))} g</b><span>proteína</span></div>` : ""}${num(n.c) ? `<div><b class="mono">${fmt(num(n.c))} g</b><span>carbos</span></div>` : ""}${num(n.g) ? `<div><b class="mono">${fmt(num(n.g))} g</b><span>grasas</span></div>` : ""}</div></div>` : ""}
+    ${(n.comidas || []).filter(c => (c.items || []).length).map(c => { const tc = totComida(c); return `<div class="panel stack" style="gap:8px"><div class="row" style="justify-content:space-between;align-items:baseline"><b>${esc(c.nombre || "Comida")}</b>${tc.kcal ? `<span class="mono small">${fmt(tc.kcal)} kcal${tc.p ? ` · ${fmt(tc.p)} g prot.` : ""}</span>` : ""}</div>
+      <ul class="nlist">${c.items.filter(it => it.txt).map(it => `<li><span>${esc(it.txt)}</span>${num(it.kcal) ? `<span class="mono muted small">${fmt(num(it.kcal))} kcal</span>` : ""}</li>`).join("")}</ul></div>`; }).join("")}
+    ${tot.kcal ? `<p class="muted small">Total del plan: ${fmt(tot.kcal)} kcal${tot.p ? ` · ${fmt(tot.p)} g de proteína` : ""}.</p>` : ""}
+    ${n.notas ? `<div class="panel stack" style="gap:6px"><span class="lbl">Indicaciones</span><p style="margin:0;white-space:pre-wrap">${esc(n.notas)}</p></div>` : ""}
+  </div>`;
+}
+function cliPesoHTML(a) {
+  const pz = pesosDe(a.id), ya = pesoSemana(a.id);
+  return `<div class="panel stack prog-card"><b>Tu peso corporal</b>
+    ${ya ? `<p class="small" style="margin:0">Esta semana anotaste <b class="mono">${fmt(num(ya.kg))} kg</b>. Si te pesaste de nuevo, lo podés corregir.</p>` : `<p class="small" style="margin:0">Pesate una vez por semana, en ayunas y el mismo día, y anotalo acá.</p>`}
+    <div class="row" style="gap:8px;flex-wrap:nowrap"><input id="cli-peso" inputmode="decimal" placeholder="Ej: 78,5" value="${esc(ya ? fmt(num(ya.kg)) : "")}" aria-label="Peso en kg" style="max-width:140px"><span class="muted">kg</span><button class="pri" data-act="clipeso">${ya ? "Corregir" : "Guardar"}</button></div>
+    ${pz.length > 1 ? pesoGrafHTML(pz, "Tu peso por semana") : ""}</div>`;
+}
 function perfilHTML(a) {
   const edad = a.nacimiento ? Math.floor(diasDesde(a.nacimiento) / 365.25) : null;
-  const tabs = [["ficha", "Ficha"], ["marcas", "Marcas"], ["habilidades", "Habilidades"], ["historial", "Historial"], ["progreso", "Progreso"], ["programas", "Programas"]];
+  const tabs = [["ficha", "Ficha"], ["marcas", "Marcas"], ["habilidades", "Habilidades"], ["historial", "Historial"], ["progreso", "Progreso"], ["programas", "Programas"], ["nutri", "Alimentación"]];
   const rmTxt = Object.entries(MOVS).filter(([k]) => rmDe(a, k) != null).map(([k, t]) => `${t} ${esLibre(k) ? "" : "+"}${fmt(rmDe(a, k))}`).join(" · ");
-  const body = { ficha: fichaHTML, marcas: marcasHTML, habilidades: habilidadesHTML, historial: historialHTML, progreso: progresoHTML, programas: programasHTML }[S.alTab] || fichaHTML;
+  const body = { ficha: fichaHTML, marcas: marcasHTML, habilidades: habilidadesHTML, historial: historialHTML, progreso: progresoHTML, programas: programasHTML, nutri: nutriHTML }[S.alTab] || fichaHTML;
   return `<div class="stack">
     <div class="panel stack" style="gap:8px">
       <div class="row"><h1>${esc(nombreAl(a))}</h1>${a.ejemplo ? `<span class="chip warn">Ejemplo</span>` : ""}<span class="chip ${(a.estado || "activo") === "activo" ? "ok" : ""}">${esc(a.estado || "activo")}</span>
@@ -1912,17 +2007,18 @@ function clienteHTML(id) {
   if (!p.dias[S.cliDia]) S.cliDia = 0;
   const d = p.dias[S.cliDia];
   const tab = S.cliTab || "hoy", hayCorr = S.reportes.some(r => r.alumno === a.id) || S.seguimiento.some(v => v.alumno === a.id && v.visible !== false && ((v.marcas || []).length || v.nota));
-  const cuerpo = tab === "prog" ? cliProgresoHTML(a) : tab === "corr" ? clienteSegHTML(a) : `
+  const cuerpo = tab === "prog" ? cliPesoHTML(a) + cliProgresoHTML(a) : tab === "comida" ? cliNutriHTML(a) : tab === "corr" ? clienteSegHTML(a) : `
+    ${!pesoSemana(a.id) ? `<div class="panel row nudge" style="gap:10px;justify-content:space-between"><span class="small">Anotá tu peso de esta semana</span><button class="sm" data-act="clitab" data-id="prog">Anotar</button></div>` : ""}
     ${p.dias.length > 1 ? `<div class="cdias">${p.dias.map((x, i) => `<button data-act="clidia" data-id="${i}" ${i === S.cliDia ? 'aria-current="true"' : ""}><span>${omit[i] ? "✕" : hechos[i] ? "✓" : i + 1}</span>${esc(x.nombre)}</button>`).join("")}</div>` : ""}
     ${d ? cliSesionHTML(p, a, d, w, hechos[S.cliDia]) : `<div class="panel empty"><p class="muted">Tu coach todavía no cargó sesiones.</p></div>`}`;
   return `<div class="stack client capp">
     <header class="chead"><div class="row" style="gap:10px;align-items:center"><svg class="chlogo" style="width:40px;height:40px" viewBox="0 0 1024 1024" role="img" aria-label="Calistenia Híbrida"><rect width="1024" height="1024" rx="224" fill="#0a0a0a"/>
 <rect x="132" y="262" width="760" height="44" rx="22" fill="#fff"/>
 <path d="M471.1 698.3 A178 178 0 1 1 471.1 433.7" fill="none" stroke="#fff" stroke-width="88"/>
-<g fill="#fff"><rect x="596" y="262" width="88" height="520"/><rect x="804" y="262" width="88" height="520"/><rect x="596" y="532" width="296" height="70"/></g></svg><span class="lbl">${esc(nombreAl(a))} · ${esc(p.nombre)}</span></div><h1>${tab === "prog" ? "Tu progreso" : tab === "corr" ? "Correcciones" : `Semana ${w + 1} <span class="muted">de ${p.semanas}</span>${w === p.semanas - 1 ? " · Descarga" : ""}`}</h1>
+<g fill="#fff"><rect x="596" y="262" width="88" height="520"/><rect x="804" y="262" width="88" height="520"/><rect x="596" y="532" width="296" height="70"/></g></svg><span class="lbl">${esc(nombreAl(a))} · ${esc(p.nombre)}</span></div><h1>${tab === "prog" ? "Tu progreso" : tab === "comida" ? "Tu alimentación" : tab === "corr" ? "Correcciones" : `Semana ${w + 1} <span class="muted">de ${p.semanas}</span>${conDesc(p) && w === p.semanas - 1 ? " · Descarga" : ""}`}</h1>
       ${tab === "hoy" ? `<div class="cprog"><div style="width:${Math.round(hechos.filter(Boolean).length / Math.max(1, p.dias.length) * 100)}%"></div></div><span class="muted small">${antes ? "Empieza el " + fechaTxt(p.inicio) + " · " : ""}${termino ? "Completaste el bloque: tu coach te arma el próximo · " : ""}${hechos.filter(Boolean).length} de ${p.dias.length} días listos esta semana</span>` : ""}</header>
     ${cuerpo}
-    <nav class="cnav" aria-label="Secciones"><button data-act="clitab" data-id="hoy" ${tab === "hoy" ? 'aria-current="page"' : ""}><span aria-hidden="true">◉</span>Entrenar</button><button data-act="clitab" data-id="prog" ${tab === "prog" ? 'aria-current="page"' : ""}><span aria-hidden="true">↗</span>Progreso</button>${hayCorr ? `<button data-act="clitab" data-id="corr" ${tab === "corr" ? 'aria-current="page"' : ""}><span aria-hidden="true">✎</span>Correcciones</button>` : ""}</nav>
+    <nav class="cnav" aria-label="Secciones"><button data-act="clitab" data-id="hoy" ${tab === "hoy" ? 'aria-current="page"' : ""}><span aria-hidden="true">◉</span>Entrenar</button><button data-act="clitab" data-id="prog" ${tab === "prog" ? 'aria-current="page"' : ""}><span aria-hidden="true">↗</span>Progreso</button>${nutriVisible(a) ? `<button data-act="clitab" data-id="comida" ${tab === "comida" ? 'aria-current="page"' : ""}><span aria-hidden="true">◍</span>Comidas</button>` : ""}${hayCorr ? `<button data-act="clitab" data-id="corr" ${tab === "corr" ? 'aria-current="page"' : ""}><span aria-hidden="true">✎</span>Correcciones</button>` : ""}</nav>
   </div>`;
 }
 function cliSesionHTML(p, a, d, w, done) {
@@ -3737,6 +3833,19 @@ Object.assign(ACT, {
     S.regDirty = true; cliVivo(el("reps") || el("seg")); b.closest(".cli-set")?.classList.add("hecha");
     if (b.dataset.desc !== undefined && !(RELOJ.modo === "emom")) { const sg = descSeg(b.dataset.desc); relojIniciar("desc", sg, b.dataset.tx); }
     return "keep"; },
+  async clipeso() { const v = num($("#cli-peso")?.value); if (!v || v < 25 || v > 300) { toast("Poné tu peso en kg, por ejemplo 78,5"); return "keep"; }
+    const a = S.modoAlumno ? S.alumnos[0] : alumno(programa(S.progSel)?.alumno) || S.alumnos[0]; if (!a) return "keep";
+    const pid = progActual(a.id)?.p?.id || S.programas.find(x => x.alumno === a.id)?.id; if (!pid) { toast("Tu coach tiene que cargarte un programa primero"); return "keep"; }
+    const hoy = hoyISO(), sem = lunesDe(hoy), id = `${pid}_peso_${sem}`, doc = { tipo: "peso", alumno: a.id, prog: pid, kg: v, fecha: hoy, sem };
+    try { await S.db.collection("logs").doc(id).set(doc); } catch (er) { toast("No se pudo guardar. Revisá la conexión."); return "keep"; }
+    S.pesos = (S.pesos || []).filter(x => !(x.alumno === a.id && (x.sem || lunesDe(x.fecha)) === sem)).concat([{ id, ...doc }]); toast("Peso guardado"); render(true); return "keep"; },
+  nutrisug() { const a = alumno(S.alSel); if (!a) return; const sg = nutriSug(a); if (!sg.kcal) return; a.nutri = { ...(a.nutri || {}), kcal: sg.kcal, p: sg.p, c: sg.c, g: sg.g }; guardarNutri(a); toast("Cargué calorías y macros"); },
+  nutribase() { const a = alumno(S.alSel); if (!a) return; a.nutri = { ...(a.nutri || {}), comidas: ["Desayuno", "Almuerzo", "Merienda", "Cena"].map(nombre => ({ nombre, items: [{ txt: "" }] })) }; guardarNutri(a); },
+  nutriaddcom() { const a = alumno(S.alSel); if (!a) return; const n = a.nutri = a.nutri || {}; (n.comidas = n.comidas || []).push({ nombre: "", items: [{ txt: "" }] }); guardarNutri(a); },
+  nutridelcom(i) { const a = alumno(S.alSel); const c = a?.nutri?.comidas; if (!c) return; c.splice(+i, 1); guardarNutri(a); },
+  nutriadditem(i) { const a = alumno(S.alSel); const c = a?.nutri?.comidas?.[+i]; if (!c) return; (c.items = c.items || []).push({ txt: "" }); guardarNutri(a); },
+  nutridelitem(k) { const a = alumno(S.alSel), [ci, ii] = String(k).split(".").map(Number), c = a?.nutri?.comidas?.[ci]; if (!c) return; c.items.splice(ii, 1); guardarNutri(a); },
+  nutripesoficha() { const a = alumno(S.alSel), u = a && pesosDe(a.id).at(-1); if (!u) return; a.peso = num(u.kg); guardar("alumnos", a.id, { peso: a.peso }); toast("Peso de la ficha actualizado"); },
   clitab(t) { S.cliTab = t; window.scrollTo({ top: 0 }); },
   cliemom(id, b) { emomIniciar(+b.dataset.min, b.dataset.tx, b.dataset.obj); return "keep"; },
   clipausa(sg, b) { relojIniciar("pausa", +sg, b.dataset.tx); return "keep"; },
@@ -3769,6 +3878,7 @@ document.addEventListener("input", e => {
   if (d.rmnota !== undefined && a) { a.roadmap = { ...(a.roadmap || {}), nota: t.value }; deb("rmap" + a.id, () => guardar("alumnos", a.id, { roadmap: a.roadmap })); return; }
   if (d.rmo !== undefined && a) { a.roadmap = { ...(a.roadmap || {}), objetivo: t.value }; deb("rmap" + a.id, () => guardar("alumnos", a.id, { roadmap: a.roadmap })); return; }
   if (d.q) { S[d.q] = t.value; const pos = t.selectionStart; render(true); focoTras("#" + t.id, pos); return; }
+  if ((d.nf || d.nm != null || d.ni) && a && t.tagName !== "SELECT" && t.type !== "checkbox") { nutriSet(a, d, t.value); return; }
   if (d.af && a) { const v = t.type === "number" ? num(t.value) : t.value; a[d.af] = v; deb("al" + a.id + d.af, () => guardar("alumnos", a.id, { [d.af]: v })); return; }
   if (d.obj != null && a && t.type !== "checkbox" && t.tagName !== "SELECT") { a.objetivos[+d.obj][d.of] = t.value; deb("obj" + a.id, () => guardar("alumnos", a.id, { objetivos: a.objetivos })); return; }
   if ((d.nv || d.nvbw) && programa(S.progSel)) { const al = alumno(programa(S.progSel).alumno); if (!al) return;
@@ -3845,6 +3955,9 @@ document.addEventListener("change", async e => {
   if (d.rmv !== undefined && a) { a.roadmap = { ...(a.roadmap || {}), visible: t.checked }; guardar("alumnos", a.id, { roadmap: a.roadmap }); toast(t.checked ? "El alumno ve el roadmap en su link" : "Roadmap oculto para el alumno"); return; }
   if (d.rmn && a) { const r = rmapDe(a); const nv = { ...nivDe(a, d.rmn), [d.f]: d.f === "i" ? +t.value : t.value }; a.roadmap = { ...(a.roadmap || {}), niv: { ...r.niv, [d.rmn]: nv } }; guardar("alumnos", a.id, { roadmap: a.roadmap }); return listo(); }
   if (d.rmm && a) { const m = (a.roadmap?.metas || []).find(x => x.id === d.rmm); if (m) { m[d.f] = ["hasta", "dias"].includes(d.f) ? +t.value : t.value; if (d.f === "k") m.hasta = rutaDe(t.value).etapas.length - 2; guardar("alumnos", a.id, { roadmap: a.roadmap }); } return listo(); }
+  if (d.nf && a && t.tagName === "SELECT") { nutriSet(a, d, t.value); return listo(); }
+  if (d.nfv !== undefined && a) { a.nutri = { ...(a.nutri || {}), visible: t.checked }; guardarNutri(a); toast(t.checked ? "El alumno ve su alimentación en la app" : "El alumno ya no ve la alimentación"); return; }
+  if (t.id === "nutri-copia" && a && t.value) { const o = alumno(t.value); if (o?.nutri) { a.nutri = { ...clon(o.nutri), visible: a.nutri?.visible }; guardarNutri(a); toast("Copié el plan de " + nombreAl(o) + ". Ajustalo para " + nombreAl(a)); } return listo(); }
   if (d.af && a && t.tagName === "SELECT") { a[d.af] = t.value; guardar("alumnos", a.id, { [d.af]: t.value }); return listo(); }
   if (d.obj != null && a && (t.type === "checkbox" || t.tagName === "SELECT")) { const o = a.objetivos[+d.obj]; o[d.of] = t.type === "checkbox" ? t.checked : t.value; if (d.of === "tipo") o.mov = t.value === "habilidad" ? "fl" : "dominada"; guardar("alumnos", a.id, { objetivos: a.objetivos }); return listo(); }
   if (d.sk && a && t.tagName === "SELECT") { a.skills = { ...(a.skills || {}) }; a.skills[d.sk] = { ...(a.skills[d.sk] || {}), nivel: t.value }; guardar("alumnos", a.id, { skills: a.skills }); return listo(); }
@@ -3984,7 +4097,7 @@ async function salir() { await sb.auth.signOut(); location.reload(); }
     S.modoAlumno = true; S.editor = false; est.textContent = ""; document.body.classList.add("alumno");
     const r = await sb.rpc("alumno_datos", { a_id: aid, a_clave: k });
     if (r.error || !r.data) { S.cargado = true; S.linkMalo = true; render(); return; }
-    const D = r.data; S.alumnos = [D.alumno]; S.programas = (D.programas || []).map(p => ({ ...p, dias: p.dias || [] })); S.logs = D.logs || []; S.reportes = D.reportes || []; S.seguimiento = D.seguimiento || []; S.rutas = D.rutas || [];
+    const D = r.data; S.alumnos = [D.alumno]; S.programas = (D.programas || []).map(p => ({ ...p, dias: p.dias || [] })); S.logs = (D.logs || []).filter(l => l.tipo !== "peso"); S.pesos = (D.logs || []).filter(l => l.tipo === "peso"); S.reportes = D.reportes || []; S.seguimiento = D.seguimiento || []; S.rutas = D.rutas || [];
     S.db = dbAlumno(aid, k); S.cargado = true; S.colsOk = true;
     const pa = progActual(aid), pid = pa?.p?.id || S.programas[0]?.id;
     if (pid) location.hash = "#ver-" + pid; else S.sinPrograma = true;
@@ -4000,7 +4113,8 @@ async function salir() { await sb.auth.signOut(); location.reload(); }
   const timer = setTimeout(() => { if (!S.cargado) { S.cargado = true; est.textContent = "Sin conexión: se guarda cuando vuelva"; render(); } }, 10000);
   const listos = new Set();
   const sub = col => db.collection(col).onSnapshot(snap => {
-    const nuevos = snap.docs.map(x => ({ id: x.id, ...JSON.parse(JSON.stringify(x.data())) }));
+    let nuevos = snap.docs.map(x => ({ id: x.id, ...JSON.parse(JSON.stringify(x.data())) }));
+    if (col === "logs") { const pz = nuevos.filter(x => x.tipo === "peso"); if (JSON.stringify(pz) !== JSON.stringify(S.pesos || [])) { S.pesos = pz; if (S.cargado) setTimeout(() => render(true), 0); } nuevos = nuevos.filter(x => x.tipo !== "peso"); }
     const igual = S.cargado && nuevos.length === S[col].length && nuevos.every(n => { const v = S[col].find(x => x.id === n.id); return v && JSON.stringify(v) === JSON.stringify(n); });
     if (igual) { listos.add(col); return; }
     if (col === "programas") nuevos.forEach(n => { n.dias = n.dias || []; if (timers[n.id]?.pend) { const v = S.programas.find(x => x.id === n.id); if (v) Object.assign(n, { dias: v.dias, nombre: v.nombre, inicio: v.inicio, bloque: v.bloque, semanas: v.semanas }); } });
