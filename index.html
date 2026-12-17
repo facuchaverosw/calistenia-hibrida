@@ -1116,8 +1116,21 @@ function programasHTML(a) {
     <div class="row"><h3>Programas</h3><button class="pri sm" data-act="abrirgen" style="margin-left:auto">Armar programa</button></div>
     ${S.gen === a.id ? genHTML(a) : ""}
     ${plants.length ? `<div class="row"><select id="pl-sel" style="width:auto;flex:1;max-width:340px">${opt(plants.map(p => [p.id, "Plantilla · " + p.nombre]), "")}</select><button class="sm" data-act="aplicarplant">Aplicar plantilla a ${esc(a.nombre || "este alumno")}</button></div>` : ""}
+    ${progs.length ? semanasHechasHTML(progs) : ""}
     ${progs.length ? `<div class="alist">${progs.map(p => `<div class="row" style="flex-wrap:nowrap;gap:6px"><button data-act="abrirprog" data-id="${p.id}" style="flex:1;min-width:0"><b>${esc(p.nombre)}</b><span class="muted small">${esc(bloqueTxt(p.bloque))} · ${estiloTxt(p.estilo)} · ${p.semanas} semanas · ${p.dias.length} días${p.inicio ? " · empieza " + fechaTxt(p.inicio) : ""}</span></button><span style="flex:none">${confirmar(p.id, "¿Borrar este bloque?", "delprog")}</span></div>`).join("")}</div>` : `<p class="muted small">Sin programas todavía.</p>`}
   </div>`;
+}
+/* qué semana ve el alumno y cómo volverla atrás: borra los registros (y los "no la hice") de las semanas siguientes */
+function semanasHechasHTML(progs) {
+  return progs.filter(p => (p.semanas || 1) > 1).map(p => {
+    const ls = S.logs.filter(l => l.id.startsWith(p.id + "_") && num(l.w) != null), ve = semanaDe(p);
+    const hasta = S.semHasta?.[p.id] ?? Math.min(ve, 1), borrar = ls.filter(l => num(l.w) >= hasta);
+    const nOm = borrar.filter(l => l.omitido).length, nReg = borrar.length - nOm;
+    return `<div class="note stack small" style="gap:8px"><div><b>${esc(p.nombre)}</b>: el alumno está viendo la <b>semana ${ve + 1}</b>${bloqueCompleto(p) ? " (bloque terminado)" : ""}.</div>
+      <div class="row" style="gap:8px"><label for="sh-${p.id}">Dejar hechas solo hasta la semana</label><select id="sh-${p.id}" data-semhasta="${p.id}" style="width:auto">${opt(Array.from({ length: p.semanas }, (_, i) => [i, String(i)]), hasta)}</select></div>
+      ${borrar.length ? `<div>Se borran ${nReg ? `${nReg} ${nReg === 1 ? "sesión registrada" : "sesiones registradas"}` : ""}${nReg && nOm ? " y " : ""}${nOm ? `${nOm} ${nOm === 1 ? "día marcado" : "días marcados"} como "No la hice"` : ""} de la semana ${hasta + 1} en adelante. No se puede deshacer. Después el alumno ve la semana ${hasta + 1}.</div>
+        <div>${S.semConf === p.id ? `<button class="sm danger" data-act="semborrar" data-id="${p.id}">Sí, borrar ${borrar.length}</button> <button class="sm ghost" data-act="semcancel">Cancelar</button>` : `<button class="sm" data-act="semconf" data-id="${p.id}">Volver a la semana ${hasta + 1}</button>`}</div>`
+        : `<div class="muted">No hay nada registrado de la semana ${hasta + 1} en adelante.</div>`}</div>`; }).join("");
 }
 function genHTML(a) {
   const chk = (n, k, t, on) => `<label class="chk"><input type="checkbox" name="${n}" value="${k}" ${on ? "checked" : ""}> ${t}</label>`;
@@ -3846,6 +3859,11 @@ Object.assign(ACT, {
   nutriadditem(i) { const a = alumno(S.alSel); const c = a?.nutri?.comidas?.[+i]; if (!c) return; (c.items = c.items || []).push({ txt: "" }); guardarNutri(a); },
   nutridelitem(k) { const a = alumno(S.alSel), [ci, ii] = String(k).split(".").map(Number), c = a?.nutri?.comidas?.[ci]; if (!c) return; c.items.splice(ii, 1); guardarNutri(a); },
   nutripesoficha() { const a = alumno(S.alSel), u = a && pesosDe(a.id).at(-1); if (!u) return; a.peso = num(u.kg); guardar("alumnos", a.id, { peso: a.peso }); toast("Peso de la ficha actualizado"); },
+  semconf(id) { S.semConf = id; },
+  semcancel() { S.semConf = null; },
+  semborrar(id) { const p = programa(id); if (!p) return; const hasta = S.semHasta?.[id] ?? Math.min(semanaDe(p), 1);
+    const ids = S.logs.filter(l => l.id.startsWith(id + "_") && num(l.w) != null && num(l.w) >= hasta).map(l => l.id);
+    ids.forEach(x => borrarDoc("logs", x)); S.semConf = null; toast(`Listo: borré ${ids.length}. Ahora ve la semana ${hasta + 1}`); },
   clitab(t) { S.cliTab = t; window.scrollTo({ top: 0 }); },
   cliemom(id, b) { emomIniciar(+b.dataset.min, b.dataset.tx, b.dataset.obj); return "keep"; },
   clipausa(sg, b) { relojIniciar("pausa", +sg, b.dataset.tx); return "keep"; },
@@ -3955,6 +3973,7 @@ document.addEventListener("change", async e => {
   if (d.rmv !== undefined && a) { a.roadmap = { ...(a.roadmap || {}), visible: t.checked }; guardar("alumnos", a.id, { roadmap: a.roadmap }); toast(t.checked ? "El alumno ve el roadmap en su link" : "Roadmap oculto para el alumno"); return; }
   if (d.rmn && a) { const r = rmapDe(a); const nv = { ...nivDe(a, d.rmn), [d.f]: d.f === "i" ? +t.value : t.value }; a.roadmap = { ...(a.roadmap || {}), niv: { ...r.niv, [d.rmn]: nv } }; guardar("alumnos", a.id, { roadmap: a.roadmap }); return listo(); }
   if (d.rmm && a) { const m = (a.roadmap?.metas || []).find(x => x.id === d.rmm); if (m) { m[d.f] = ["hasta", "dias"].includes(d.f) ? +t.value : t.value; if (d.f === "k") m.hasta = rutaDe(t.value).etapas.length - 2; guardar("alumnos", a.id, { roadmap: a.roadmap }); } return listo(); }
+  if (d.semhasta) { S.semHasta = { ...(S.semHasta || {}), [d.semhasta]: +t.value }; S.semConf = null; return listo(); }
   if (d.nf && a && t.tagName === "SELECT") { nutriSet(a, d, t.value); return listo(); }
   if (d.nfv !== undefined && a) { a.nutri = { ...(a.nutri || {}), visible: t.checked }; guardarNutri(a); toast(t.checked ? "El alumno ve su alimentación en la app" : "El alumno ya no ve la alimentación"); return; }
   if (t.id === "nutri-copia" && a && t.value) { const o = alumno(t.value); if (o?.nutri) { a.nutri = { ...clon(o.nutri), visible: a.nutri?.visible }; guardarNutri(a); toast("Copié el plan de " + nombreAl(o) + ". Ajustalo para " + nombreAl(a)); } return listo(); }
