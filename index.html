@@ -921,12 +921,82 @@ const pesoSemana = alId => pesosDe(alId).find(x => (x.sem || lunesDe(x.fecha)) =
 const nutriVisible = a => { const n = a?.nutri; return !!n && n.visible !== false && (num(n.kcal) || (n.comidas || []).some(c => (c.items || []).length)); };
 const totComida = c => (c.items || []).reduce((t, it) => ({ kcal: t.kcal + (num(it.kcal) || 0), p: t.p + (num(it.p) || 0) }), { kcal: 0, p: 0 });
 const totNutri = n => (n.comidas || []).reduce((t, c) => { const x = totComida(c); return { kcal: t.kcal + x.kcal, p: t.p + x.p }; }, { kcal: 0, p: 0 });
+const MODOS = [["deficit", "Déficit (bajar grasa)"], ["mant", "Mantenimiento"], ["superavit", "Superávit (ganar músculo)"]];
+const DIFS = [250, 500, 750, 1000, 1200].map(x => [String(x), x + " kcal"]);
+const edadDe = a => num(a.nutri?.edad) ?? (a.nacimiento ? Math.floor(diasDesde(a.nacimiento) / 365.25) : null);
 function nutriSug(a) {
-  const n = a.nutri || {}, peso = num(pesosDe(a.id).at(-1)?.kg) ?? num(a.peso), alt = num(a.altura), edad = a.nacimiento ? Math.floor(diasDesde(a.nacimiento) / 365.25) : num(n.edad);
-  if (!peso || !alt || !edad) return { peso, falta: [!peso && "peso", !alt && "altura", !edad && "fecha de nacimiento"].filter(Boolean) };
+  const n = a.nutri || {}, peso = num(a.peso) ?? num(pesosDe(a.id).at(-1)?.kg), alt = num(a.altura), edad = edadDe(a);
+  if (!peso || !alt || !edad) return { peso, falta: [!peso && "peso", !alt && "altura", !edad && "edad"].filter(Boolean) };
   const bmr = 10 * peso + 6.25 * alt - 5 * edad + (a.sexo === "f" ? -161 : 5), mant = bmr * +(n.act || "1.55");
-  const kcal = Math.round(mant * (1 + +(n.obj ?? "0") / 100) / 10) * 10, pr = Math.round(peso * 2), g = Math.round(peso * 0.9), c = Math.max(0, Math.round((kcal - pr * 4 - g * 9) / 4));
-  return { peso, edad, mant: Math.round(mant / 10) * 10, kcal, p: pr, c, g };
+  const modo = n.modo || (num(n.obj) < 0 ? "deficit" : num(n.obj) > 0 ? "superavit" : "mant"), dif = modo === "mant" ? 0 : (num(n.dif) || 500);
+  const kcal = Math.max(1200, Math.round((mant + (modo === "deficit" ? -dif : dif)) / 10) * 10);
+  const pr = Math.round(peso * 2), g = Math.round(peso * (modo === "deficit" ? 0.8 : 0.9)), c = Math.max(0, Math.round((kcal - pr * 4 - g * 9) / 4));
+  return { peso, edad, mant: Math.round(mant / 10) * 10, kcal, p: pr, c, g, modo, dif };
+}
+const nutriSugHTML = a => { const sg = nutriSug(a);
+  return sg.kcal ? `Mantenimiento ≈ <b>${fmt(sg.mant)} kcal</b>. ${sg.modo === "mant" ? "Mantenimiento" : sg.modo === "deficit" ? `Con ${sg.dif} kcal de déficit` : `Con ${sg.dif} kcal de superávit`}: <b>${fmt(sg.kcal)} kcal por día</b> · ${sg.p} g proteína · ${sg.c} g carbos · ${sg.g} g grasas.`
+    : `Para calcular faltan: ${sg.falta.join(", ")}.`; };
+/* alimentos (cada 100 g en crudo) */
+const ALIM = {
+  pollo: { n: "pechuga de pollo", k: 120, p: 22.5, c: 0, g: 2.6, r: 10, crudo: 1 },
+  carne: { n: "carne vacuna magra (peceto, nalga o lomo)", k: 125, p: 21.5, c: 0, g: 4.5, r: 10, crudo: 1 },
+  huevo: { n: "huevo", k: 143, p: 12.6, c: 0.7, g: 9.5, u: 50, un: ["huevo", "huevos"] },
+  yogur: { n: "yogur griego natural", k: 90, p: 9, c: 4, g: 4, r: 10 },
+  avena: { n: "avena", k: 380, p: 13, c: 60, g: 7, r: 5 },
+  arroz: { n: "arroz", k: 360, p: 7, c: 79, g: 0.6, r: 5, crudo: 1 },
+  fideos: { n: "fideos secos", k: 355, p: 12, c: 72, g: 1.5, r: 5, crudo: 1 },
+  pan: { n: "pan integral", k: 250, p: 10, c: 43, g: 3.5, r: 5 },
+  tostadas: { n: "tostada de arroz", k: 387, p: 8, c: 81, g: 3, u: 9, un: ["tostada de arroz", "tostadas de arroz"] },
+  nueces: { n: "frutos secos (nueces o almendras)", k: 600, p: 18, c: 12, g: 53, r: 5 },
+  aceite: { n: "aceite de oliva", k: 884, p: 0, c: 0, g: 100, r: 5 },
+  fruta: { n: "fruta", k: 70, p: 0.8, c: 17, g: 0.2 },
+  verdura: { n: "verduras (ensalada o salteadas)", k: 25, p: 1.5, c: 4, g: 0.2, r: 10 },
+  cafe: { n: "café", k: 2, p: 0.3, c: 0, g: 0 },
+};
+const COMIDAS_AUTO = [
+  { nombre: "Desayuno", f: .25, ops: [{ p: "yogur", c: "avena", g: "nueces", fijo: [["fruta", 120], ["cafe", 100]] }, { p: "huevo", c: "pan", g: "aceite", fijo: [["fruta", 120], ["cafe", 100]] }] },
+  { nombre: "Almuerzo", f: .325, ops: [{ p: "pollo", c: "arroz", g: "aceite", fijo: [["verdura", 200]] }, { p: "carne", c: "fideos", g: "aceite", fijo: [["verdura", 200]] }] },
+  { nombre: "Merienda", f: .15, ops: [{ p: "yogur", c: "tostadas", g: "nueces", fijo: [["fruta", 120]] }, { p: "huevo", c: "tostadas", g: "nueces", fijo: [["cafe", 100]] }] },
+  { nombre: "Cena", f: .275, ops: [{ p: "carne", c: "arroz", g: "aceite", fijo: [["verdura", 250]] }, { p: "pollo", c: "fideos", g: "aceite", fijo: [["verdura", 250]] }] },
+];
+/* gramos de 3 alimentos para acercarse a proteína, carbos y grasas (cuadrados mínimos, sin negativos) */
+function gramos3(ks, r) {
+  const W = [6, 4, 9], cols = ks.map(k => [ALIM[k].p / 100, ALIM[k].c / 100, ALIM[k].g / 100]);
+  let mejor = null;
+  for (let mask = 1; mask < 8; mask++) {
+    const idx = [0, 1, 2].filter(i => mask & (1 << i)), A = idx.map(i => cols[i].map((v, j) => v * W[j])), b = r.map((v, j) => v * W[j]);
+    const n = idx.length, M = Array.from({ length: n }, (_, i) => Array.from({ length: n }, (_, j) => A[i].reduce((s2, v, q) => s2 + v * A[j][q], 0))), y = A.map(col => col.reduce((s2, v, q) => s2 + v * b[q], 0));
+    for (let i = 0; i < n; i++) { let pv = i; for (let k2 = i + 1; k2 < n; k2++) if (Math.abs(M[k2][i]) > Math.abs(M[pv][i])) pv = k2; [M[i], M[pv]] = [M[pv], M[i]]; [y[i], y[pv]] = [y[pv], y[i]]; if (Math.abs(M[i][i]) < 1e-9) break;
+      for (let k2 = 0; k2 < n; k2++) if (k2 !== i) { const f2 = M[k2][i] / M[i][i]; for (let j = i; j < n; j++) M[k2][j] -= f2 * M[i][j]; y[k2] -= f2 * y[i]; } }
+    const xs = idx.map((_, i) => y[i] / M[i][i]); if (xs.some(v => !(v >= 0))) continue;
+    const x = [0, 0, 0]; idx.forEach((i, q) => x[i] = xs[q]);
+    const err = [0, 1, 2].reduce((e, j) => e + (W[j] * (cols.reduce((s2, c2, i) => s2 + c2[j] * x[i], 0) - r[j])) ** 2, 0);
+    if (!mejor || err < mejor.err) mejor = { x, err };
+  }
+  return mejor ? mejor.x : [0, 0, 0];
+}
+function itemAuto(k, gr) {
+  const A = ALIM[k]; let q = gr, txt;
+  if (A.u) { const u = Math.max(0, Math.round(gr / A.u)); if (!u) return null; q = u * A.u; txt = `${u} ${A.un[u === 1 ? 0 : 1]}`; }
+  else if (k === "cafe") txt = "1 café o mate (sin azúcar)";
+  else if (k === "fruta") txt = `1 fruta mediana (${gr} g): banana, manzana o naranja`;
+  else { q = Math.round(gr / A.r) * A.r; if (k === "aceite" && gr >= 2.5 && q < 5) q = 5; if (q <= 0) return null; txt = `${q} g de ${A.n}${A.crudo ? " (en crudo)" : ""}${k === "aceite" ? ` (${q / 5 === 1 ? "1 cucharadita" : q / 5 + " cucharaditas"})` : ""}`; }
+  return { txt, kcal: Math.round(A.k * q / 100), p: Math.round(A.p * q / 10) / 10 };
+}
+function armarOpcion(op, T) {
+  const r = [T.p, T.c, T.g], items = [];
+  op.fijo.forEach(([k, q]) => { const A = ALIM[k]; r[0] -= A.p * q / 100; r[1] -= A.c * q / 100; r[2] -= A.g * q / 100; });
+  const x = gramos3([op.p, op.c, op.g], r.map(v => Math.max(0, v)));
+  [op.p, op.c, op.g].forEach((k, i) => { const it = itemAuto(k, x[i]); if (it) items.push(it); });
+  op.fijo.forEach(([k, q]) => items.push(itemAuto(k, q)));
+  return items;
+}
+function nutriAuto(a) {
+  const sg = nutriSug(a); if (!sg.kcal) return false;
+  const n = a.nutri = { ...(a.nutri || {}), kcal: sg.kcal, p: sg.p, c: sg.c, g: sg.g };
+  n.comidas = COMIDAS_AUTO.map(m => { const T = { p: sg.p * m.f, c: sg.c * m.f, g: sg.g * m.f }; return { nombre: m.nombre, items: armarOpcion(m.ops[0], T), items2: armarOpcion(m.ops[1], T) }; });
+  if (!/en crudo/i.test(n.notas || "")) n.notas = ("Todo pesado en crudo. Elegí la opción 1 o la 2 en cada comida. Verduras libres." + (n.notas ? "\n" + n.notas : "")).trim();
+  return true;
 }
 function pesoGrafHTML(pts, titulo) {
   if (!pts.length) return "";
@@ -942,26 +1012,36 @@ function nutriHTML(a) {
   const n = a.nutri || {}, sg = nutriSug(a), pz = pesosDe(a.id), ult = pz.at(-1), tot = totNutri(n), macK = kcalMac(n.p, n.c, n.g);
   const nin = (k, l, u, ph = "") => `<div class="field" style="width:130px"><label class="lbl" for="nf-${k}">${l}</label><div class="row" style="gap:6px;flex-wrap:nowrap"><input id="nf-${k}" data-nf="${k}" value="${esc(n[k] ?? "")}" inputmode="decimal" placeholder="${ph}"><span class="muted small">${u}</span></div></div>`;
   const otros = S.alumnos.filter(x => x.id !== a.id && x.nutri && ((x.nutri.comidas || []).length || x.nutri.kcal));
-  const comidas = (n.comidas || []).map((c, ci) => { const tc = totComida(c);
+  const tablaN = (ci, items, key, del) => `<div class="tw"><table class="xl nutri-t"><thead><tr><th>Alimento y cantidad</th><th>kcal</th><th>Prot. (g)</th><th></th></tr></thead><tbody>
+        ${(items || []).map((it, ii) => `<tr><td><input aria-label="Alimento" data-${key}="${ci}.${ii}" data-f="txt" value="${esc(it.txt || "")}" placeholder="Ej: 3 huevos + 2 tostadas integrales"></td><td><input class="cel" aria-label="kcal" data-${key}="${ci}.${ii}" data-f="kcal" value="${esc(it.kcal ?? "")}" inputmode="decimal"></td><td><input class="cel" aria-label="Proteína" data-${key}="${ci}.${ii}" data-f="p" value="${esc(it.p ?? "")}" inputmode="decimal"></td><td><button class="x" aria-label="Quitar alimento" data-act="${del}" data-id="${ci}.${ii}">×</button></td></tr>`).join("")}
+      </tbody></table></div>`;
+  const comidas = (n.comidas || []).map((c, ci) => { const tc = totComida(c), t2 = c.items2 ? totComida({ items: c.items2 }) : null;
+    if (c.items2) return `<div class="panel stack nutri-com" style="gap:8px"><div class="row" style="gap:8px;flex-wrap:nowrap"><input aria-label="Nombre de la comida" data-nm="${ci}" value="${esc(c.nombre || "")}" placeholder="Desayuno" style="font-weight:700;flex:1;min-width:0"><button class="x" aria-label="Quitar comida" data-act="nutridelcom" data-id="${ci}">×</button></div>
+      <div class="row" style="justify-content:space-between"><b class="small">Opción 1</b><span class="mono small" data-ntc="${ci}">${fmt(tc.kcal)} kcal · ${fmt(tc.p)} g prot.</span></div>${tablaN(ci, c.items, "ni", "nutridelitem")}<div><button class="sm" data-act="nutriadditem" data-id="${ci}">+ Alimento</button></div>
+      <div class="row" style="justify-content:space-between"><b class="small">Opción 2</b><span class="mono small">${fmt(t2.kcal)} kcal · ${fmt(t2.p)} g prot. <button class="sm ghost" data-act="nutridelopc" data-id="${ci}">Quitar opción 2</button></span></div>${tablaN(ci, c.items2, "ni2", "nutridelitem2")}<div><button class="sm" data-act="nutriadditem2" data-id="${ci}">+ Alimento</button></div></div>`;
     return `<div class="panel stack nutri-com" style="gap:8px"><div class="row" style="gap:8px;flex-wrap:nowrap"><input aria-label="Nombre de la comida" data-nm="${ci}" value="${esc(c.nombre || "")}" placeholder="Desayuno" style="font-weight:700;flex:1;min-width:0">
         <span class="mono small" data-ntc="${ci}">${fmt(tc.kcal)} kcal · ${fmt(tc.p)} g prot.</span><button class="x" aria-label="Quitar comida" data-act="nutridelcom" data-id="${ci}">×</button></div>
       <div class="tw"><table class="xl nutri-t"><thead><tr><th>Alimento y cantidad</th><th>kcal</th><th>Prot. (g)</th><th></th></tr></thead><tbody>
         ${(c.items || []).map((it, ii) => `<tr><td><input aria-label="Alimento" data-ni="${ci}.${ii}" data-f="txt" value="${esc(it.txt || "")}" placeholder="Ej: 3 huevos + 2 tostadas integrales"></td><td><input class="cel" aria-label="kcal" data-ni="${ci}.${ii}" data-f="kcal" value="${esc(it.kcal ?? "")}" inputmode="decimal"></td><td><input class="cel" aria-label="Proteína" data-ni="${ci}.${ii}" data-f="p" value="${esc(it.p ?? "")}" inputmode="decimal"></td><td><button class="x" aria-label="Quitar alimento" data-act="nutridelitem" data-id="${ci}.${ii}">×</button></td></tr>`).join("")}
-      </tbody></table></div><div><button class="sm" data-act="nutriadditem" data-id="${ci}">+ Alimento</button></div></div>`; }).join("");
+      </tbody></table></div><div class="row"><button class="sm" data-act="nutriadditem" data-id="${ci}">+ Alimento</button><button class="sm ghost" data-act="nutriaddopc" data-id="${ci}">+ Opción 2</button></div></div>`; }).join("");
   return `<div class="stack">
     <div class="panel stack"><div class="row" style="justify-content:space-between"><h3 style="margin:0">Calorías y macros</h3>
         <label class="chk small"><input type="checkbox" data-nfv ${n.visible !== false ? "checked" : ""}> Mostrarlo en la app del alumno</label></div>
       <div class="fields">
         <div class="field"><label class="lbl" for="nf-sexo">Sexo</label><select id="nf-sexo" data-af="sexo">${opt([["m", "Hombre"], ["f", "Mujer"]], a.sexo || "m")}</select></div>
-        <div class="field wide"><label class="lbl" for="nf-act">Actividad</label><select id="nf-act" data-nf="act">${opt(ACTIV, n.act || "1.55")}</select></div>
-        <div class="field wide"><label class="lbl" for="nf-obj">Objetivo</label><select id="nf-obj" data-nf="obj">${opt(OBJN, n.obj ?? "0")}</select></div></div>
-      ${sg.kcal ? `<p class="small">Con ${fmt(sg.peso)} kg, ${fmt(num(a.altura))} cm y ${sg.edad} años: mantenimiento ≈ <b>${fmt(sg.mant)} kcal</b>. Para el objetivo: <b>${fmt(sg.kcal)} kcal</b> · ${sg.p} g proteína · ${sg.c} g carbos · ${sg.g} g grasas.
-          <button class="sm" data-act="nutrisug">Usar estos valores</button></p>`
-        : `<p class="muted small">Para calcular las calorías faltan ${sg.falta.join(", ")} en la ficha. Igual podés cargarlas a mano.</p>`}
+        <div class="field" style="width:110px"><label class="lbl" for="nf-peso">Peso (kg)</label><input id="nf-peso" type="number" step="0.1" inputmode="decimal" data-af="peso" value="${esc(a.peso ?? "")}"></div>
+        <div class="field" style="width:110px"><label class="lbl" for="nf-alt">Altura (cm)</label><input id="nf-alt" type="number" inputmode="numeric" data-af="altura" value="${esc(a.altura ?? "")}"></div>
+        <div class="field" style="width:90px"><label class="lbl" for="nf-edad">Edad</label><input id="nf-edad" inputmode="numeric" data-nf="edad" value="${esc(edadDe(a) ?? "")}"></div>
+        <div class="field wide"><label class="lbl" for="nf-act">Actividad física</label><select id="nf-act" data-nf="act">${opt(ACTIV, n.act || "1.55")}</select></div>
+        <div class="field"><label class="lbl" for="nf-modo">Objetivo</label><select id="nf-modo" data-nf="modo">${opt(MODOS, sg.modo || n.modo || "mant")}</select></div>
+        ${(sg.modo || n.modo) !== "mant" && (sg.modo || n.modo) ? `<div class="field"><label class="lbl" for="nf-dif">${(sg.modo || n.modo) === "deficit" ? "Déficit" : "Superávit"}</label><select id="nf-dif" data-nf="dif">${opt(DIFS, String(num(n.dif) || 500))}</select></div>` : ""}</div>
+      <p class="small" id="nsug">${nutriSugHTML(a)}</p>
+      ${S.nutriConf === a.id ? `<div class="note warn small row" style="gap:8px">Esto reemplaza las comidas que cargaste. <button class="sm danger" data-act="nutriauto" data-id="si">Sí, armar de nuevo</button> <button class="sm" data-act="nutriautono">No</button></div>`
+        : `<div class="row" style="gap:8px"><button class="pri" data-act="nutriauto">Armar alimentación automática</button><span class="muted small">4 comidas con 2 opciones cada una, todo pesado en crudo.</span></div>`}
       <div class="row" style="gap:12px;align-items:flex-end">${nin("kcal", "Calorías por día", "kcal")}${nin("p", "Proteína", "g")}${nin("c", "Carbohidratos", "g")}${nin("g", "Grasas", "g")}</div>
       <p class="muted small" data-nmac>${macK ? `Los macros suman ${fmt(macK)} kcal${num(n.kcal) ? ` (objetivo ${fmt(num(n.kcal))})` : ""}.` : ""}</p>
     </div>
-    <div class="row" style="justify-content:space-between;align-items:baseline"><h3 style="margin:0">Comidas del día</h3><span class="mono small" data-ntot>${tot.kcal ? `Total ${fmt(tot.kcal)} kcal · ${fmt(tot.p)} g prot.${num(n.kcal) ? ` de ${fmt(num(n.kcal))} kcal` : ""}` : ""}</span></div>
+    <div class="row" style="justify-content:space-between;align-items:baseline"><h3 style="margin:0">Comidas del día</h3><span class="mono small" data-ntot>${tot.kcal ? `Total${(n.comidas || []).some(c => c.items2) ? " con la opción 1" : ""} ${fmt(tot.kcal)} kcal · ${fmt(tot.p)} g prot.${num(n.kcal) ? ` de ${fmt(num(n.kcal))} kcal` : ""}` : ""}</span></div>
     ${comidas || `<div class="panel empty"><p class="muted">Todavía no hay comidas cargadas.</p><button data-act="nutribase">Empezar con 4 comidas</button></div>`}
     <div class="row"><button data-act="nutriaddcom">+ Comida</button>${otros.length ? `<select id="nutri-copia" aria-label="Copiar plan de otro alumno" style="width:auto">${opt([["", "Copiar el plan de…"]].concat(otros.map(x => [x.id, nombreAl(x)])), "")}</select>` : ""}</div>
     <div class="panel stack"><label class="lbl" for="nf-notas">Indicaciones para el alumno</label><textarea id="nf-notas" data-nf="notas" rows="3" placeholder="Ej: tomá 3 litros de agua, los fines de semana podés cambiar la cena, creatina 5 g por día">${esc(n.notas || "")}</textarea></div>
@@ -973,7 +1053,8 @@ function nutriHTML(a) {
 }
 function nutriSet(a, d, v) {
   const n = a.nutri = a.nutri || {};
-  if (d.nf) n[d.nf] = ["notas", "act", "obj"].includes(d.nf) ? v : num(v);
+  if (d.nf) n[d.nf] = ["notas", "act", "obj", "modo"].includes(d.nf) ? v : num(v);
+  else if (d.ni2) { const [ci, ii] = d.ni2.split(".").map(Number), it = n.comidas?.[ci]?.items2?.[ii]; if (it) it[d.f] = d.f === "txt" ? v : num(v); }
   else if (d.nm != null) { const c = n.comidas?.[+d.nm]; if (c) c.nombre = v; }
   else if (d.ni) { const [ci, ii] = d.ni.split(".").map(Number), it = n.comidas?.[ci]?.items?.[ii]; if (it) it[d.f] = d.f === "txt" ? v : num(v); }
   deb("nutri" + a.id, () => guardar("alumnos", a.id, { nutri: a.nutri }));
@@ -989,9 +1070,10 @@ function cliNutriHTML(a) {
   if (!nutriVisible(a)) return `<div class="panel empty"><h3>Tu coach todavía no cargó tu alimentación</h3></div>`;
   return `<div class="stack">
     ${num(n.kcal) ? `<div class="panel stack" style="gap:10px"><span class="lbl">Por día</span><div class="nmac"><div><b class="mono">${fmt(num(n.kcal))}</b><span>kcal</span></div>${num(n.p) ? `<div><b class="mono">${fmt(num(n.p))} g</b><span>proteína</span></div>` : ""}${num(n.c) ? `<div><b class="mono">${fmt(num(n.c))} g</b><span>carbos</span></div>` : ""}${num(n.g) ? `<div><b class="mono">${fmt(num(n.g))} g</b><span>grasas</span></div>` : ""}</div></div>` : ""}
-    ${(n.comidas || []).filter(c => (c.items || []).length).map(c => { const tc = totComida(c); return `<div class="panel stack" style="gap:8px"><div class="row" style="justify-content:space-between;align-items:baseline"><b>${esc(c.nombre || "Comida")}</b>${tc.kcal ? `<span class="mono small">${fmt(tc.kcal)} kcal${tc.p ? ` · ${fmt(tc.p)} g prot.` : ""}</span>` : ""}</div>
-      <ul class="nlist">${c.items.filter(it => it.txt).map(it => `<li><span>${esc(it.txt)}</span>${num(it.kcal) ? `<span class="mono muted small">${fmt(num(it.kcal))} kcal</span>` : ""}</li>`).join("")}</ul></div>`; }).join("")}
-    ${tot.kcal ? `<p class="muted small">Total del plan: ${fmt(tot.kcal)} kcal${tot.p ? ` · ${fmt(tot.p)} g de proteína` : ""}.</p>` : ""}
+    ${(n.comidas || []).filter(c => (c.items || []).length).map(c => { const tc = totComida(c), lst = its => `<ul class="nlist">${its.filter(it => it.txt).map(it => `<li><span>${esc(it.txt)}</span>${num(it.kcal) ? `<span class="mono muted small">${fmt(num(it.kcal))} kcal</span>` : ""}</li>`).join("")}</ul>`, dos = (c.items2 || []).some(it => it.txt);
+      return `<div class="panel stack" style="gap:8px"><div class="row" style="justify-content:space-between;align-items:baseline"><b>${esc(c.nombre || "Comida")}</b>${tc.kcal ? `<span class="mono small">${fmt(tc.kcal)} kcal${tc.p ? ` · ${fmt(tc.p)} g prot.` : ""}</span>` : ""}</div>
+      ${dos ? `<span class="lbl">Opción 1</span>${lst(c.items)}<span class="lbl">o Opción 2</span>${lst(c.items2)}` : lst(c.items)}</div>`; }).join("")}
+    ${tot.kcal ? `<p class="muted small">Total del día${(n.comidas || []).some(c => c.items2) ? " (cualquiera de las dos opciones da parecido)" : ""}: ${fmt(tot.kcal)} kcal${tot.p ? ` · ${fmt(tot.p)} g de proteína` : ""}.</p>` : ""}
     ${n.notas ? `<div class="panel stack" style="gap:6px"><span class="lbl">Indicaciones</span><p style="margin:0;white-space:pre-wrap">${esc(n.notas)}</p></div>` : ""}
   </div>`;
 }
@@ -1242,7 +1324,7 @@ function panoramaHTML(p, a) {
       : `${inp(k, ex, w, "s", pl.s)}<span>×</span>${seg ? inp(k, ex, w, "seg", pl.seg) + "<span>s</span>" : inp(k, ex, w, "r", pl.r)}`;
     return `<td class="pcell${z}"><div class="pc">${nucleo}${tercero}</div>${ex.met === "cluster" ? `<div class="pc"><span>pausa entre bloques</span>${inp(k, ex, w, "clp", pl.clp)}<span>s</span></div>` : ""}<div class="pcarga">${c ? esc(c.txt) + (pcv != null ? " · " + Math.round(pcv) + "%" : "") : pcv != null ? Math.round(pcv) + "%" : ""}</div>${rmChip(rmMejor(a, ex, pl), "1RM")}${!seg && !ex.met ? `<div><button class="xs ghost" data-act="setson" data-id="${k}" data-w="${w}" title="Series una por una: rampa o top set + back-off">series</button></div>` : ""}</td>`; };
   const tablas = p.dias.map((d, di) => { const filas = d.ejercicios.map((ex, ei) => [ex, ei]).filter(([ex]) => principal(ex));
-    return `<div class="panel stack" style="gap:8px;padding-inline:0"><h3 style="padding-inline:14px">${esc(d.nombre)}</h3><div class="tw"><table class="pano xl"><thead><tr><th class="pn">Ejercicio</th>${labels.map((l, i) => `<th>${l}${conDesc(p) && i === N - 1 ? " · desc." : ""}</th>`).join("")}<th class="addsem"><button class="xs" data-act="sumarsem" title="Agregar una semana">+ Semana</button></th></tr></thead><tbody>
+    return `<div class="panel stack" style="gap:8px;padding-inline:0"><div class="row" style="padding-inline:14px;justify-content:space-between"><h3 style="margin:0">${esc(d.nombre)}</h3><span>${S.borrar === "dia" + di ? `<span class="small">¿Borrar ${esc(d.nombre)} con todos sus ejercicios?</span> <button class="sm danger" data-act="deldiax" data-id="${di}">Sí, borrar</button> <button class="sm" data-act="cancel">No</button>` : `<button class="sm" data-act="askdel" data-id="dia${di}">Quitar día</button>`}</span></div><div class="tw"><table class="pano xl"><thead><tr><th class="pn">Ejercicio</th>${labels.map((l, i) => `<th>${l}${conDesc(p) && i === N - 1 ? " · desc." : ""}</th>`).join("")}<th class="addsem"><button class="xs" data-act="sumarsem" title="Agregar una semana">+ Semana</button></th></tr></thead><tbody>
       ${filas.map(([ex, ei]) => `<tr class="t-${ex.tipo}"><td class="pn"><div class="pnh"><span>${esc(ex.nombre)}</span><button class="x" aria-label="Quitar ${esc(ex.nombre)}" title="Quitar ejercicio" data-act="delex" data-id="${di}.${ei}">×</button></div><label class="sobrec metsel"><span class="lbl">Método</span><select data-ex="${di}.${ei}" data-k="met" aria-label="Método de ${esc(ex.nombre)}">${opt(METODOS, ex.met || "")}</select></label>${enSeg(ex) ? "" : sobrecargaSel(`${di}.${ei}`, ex)}${ex.tipo === "fuerza" && rmDe(a, ex.base) != null ? `<div class="rm1" title="RM cargado del alumno">RM actual ${esc(signo(ex.base, rmDe(a, ex.base)))}</div>` : ""}${vidDe(ex) ? ` <a class="vid" href="${esc(vidDe(ex))}" target="_blank" rel="noopener" aria-label="Video">▶</a>` : ""}</td>${labels.map((_, w) => celda(`${di}.${ei}`, ex, w)).join("")}<td></td></tr>`).join("") || `<tr><td class="pn muted small" colspan="${N + 2}">Sin ejercicios todavía.</td></tr>`}</tbody></table></div>
       <div class="row addrow" style="padding:4px 14px 2px">${addSelHTML(di)}<button class="sm" data-act="addex" data-id="${di}">+ Ejercicio</button></div></div>`; }).join("");
   /* gráficos: carga planificada por movimiento y segundos de cada estático */
@@ -3003,6 +3085,7 @@ const ACT = {
   sumarsem() { const p = programa(S.progSel); if (!p) return; sumarSemana(p); guardarProg(p); toast(`Agregué la semana ${p.semanas}`); },
   quitarsem() { const p = programa(S.progSel); if (!p || !quitarSemana(p)) return; S.semana = Math.min(S.semana, p.semanas - 1); guardarProg(p); toast(`El bloque ahora tiene ${p.semanas} semana${p.semanas === 1 ? "" : "s"}`); },
   delex(k) { const p = programa(S.progSel); const [di, ei] = k.split(".").map(Number); const q = p.dias[di].ejercicios.splice(ei, 1)[0]; toast("Quitaste " + (q?.nombre || "el ejercicio")); guardarProg(p); },
+  deldiax(i) { const p = programa(S.progSel); if (!p || !p.dias[+i]) return; const nm = p.dias[+i].nombre; p.dias.splice(+i, 1); S.borrar = null; guardarProg(p); toast(`Saqué ${nm}`); },
   deldia(i) { const p = programa(S.progSel); p.dias.splice(+i, 1); guardarProg(p); },
   dupdia(i) { const p = programa(S.progSel); const d = clon(p.dias[+i]); d.id = uid(); d.nombre += " (copia)"; d.ejercicios.forEach(ex => ex.id = uid()); p.dias.splice(+i + 1, 0, d); guardarProg(p); toast("Sesión duplicada"); },
   adddia() { const p = programa(S.progSel); p.dias.push({ id: uid(), nombre: "Día " + String.fromCharCode(65 + p.dias.length), ejercicios: [] }); guardarProg(p); },
@@ -3852,6 +3935,14 @@ Object.assign(ACT, {
     const hoy = hoyISO(), sem = lunesDe(hoy), id = `${pid}_peso_${sem}`, doc = { tipo: "peso", alumno: a.id, prog: pid, kg: v, fecha: hoy, sem };
     try { await S.db.collection("logs").doc(id).set(doc); } catch (er) { toast("No se pudo guardar. Revisá la conexión."); return "keep"; }
     S.pesos = (S.pesos || []).filter(x => !(x.alumno === a.id && (x.sem || lunesDe(x.fecha)) === sem)).concat([{ id, ...doc }]); toast("Peso guardado"); render(true); return "keep"; },
+  nutriauto(si) { const a = alumno(S.alSel); if (!a) return; const sg = nutriSug(a); if (!sg.kcal) { toast("Faltan " + sg.falta.join(", ")); return; }
+    const hay = (a.nutri?.comidas || []).some(c => (c.items || []).some(it => it.txt)); if (hay && si !== "si") { S.nutriConf = a.id; return; }
+    S.nutriConf = null; nutriAuto(a); guardarNutri(a); toast(`Armé ${fmt(sg.kcal)} kcal: 4 comidas con 2 opciones`); },
+  nutriautono() { S.nutriConf = null; },
+  nutriaddopc(i) { const a = alumno(S.alSel), c = a?.nutri?.comidas?.[+i]; if (!c) return; c.items2 = [{ txt: "" }]; guardarNutri(a); },
+  nutridelopc(i) { const a = alumno(S.alSel), c = a?.nutri?.comidas?.[+i]; if (!c) return; delete c.items2; guardarNutri(a); },
+  nutriadditem2(i) { const a = alumno(S.alSel), c = a?.nutri?.comidas?.[+i]; if (!c) return; (c.items2 = c.items2 || []).push({ txt: "" }); guardarNutri(a); },
+  nutridelitem2(k) { const a = alumno(S.alSel), [ci, ii] = String(k).split(".").map(Number), c = a?.nutri?.comidas?.[ci]; if (!c?.items2) return; c.items2.splice(ii, 1); guardarNutri(a); },
   nutrisug() { const a = alumno(S.alSel); if (!a) return; const sg = nutriSug(a); if (!sg.kcal) return; a.nutri = { ...(a.nutri || {}), kcal: sg.kcal, p: sg.p, c: sg.c, g: sg.g }; guardarNutri(a); toast("Cargué calorías y macros"); },
   nutribase() { const a = alumno(S.alSel); if (!a) return; a.nutri = { ...(a.nutri || {}), comidas: ["Desayuno", "Almuerzo", "Merienda", "Cena"].map(nombre => ({ nombre, items: [{ txt: "" }] })) }; guardarNutri(a); },
   nutriaddcom() { const a = alumno(S.alSel); if (!a) return; const n = a.nutri = a.nutri || {}; (n.comidas = n.comidas || []).push({ nombre: "", items: [{ txt: "" }] }); guardarNutri(a); },
@@ -3896,7 +3987,8 @@ document.addEventListener("input", e => {
   if (d.rmnota !== undefined && a) { a.roadmap = { ...(a.roadmap || {}), nota: t.value }; deb("rmap" + a.id, () => guardar("alumnos", a.id, { roadmap: a.roadmap })); return; }
   if (d.rmo !== undefined && a) { a.roadmap = { ...(a.roadmap || {}), objetivo: t.value }; deb("rmap" + a.id, () => guardar("alumnos", a.id, { roadmap: a.roadmap })); return; }
   if (d.q) { S[d.q] = t.value; const pos = t.selectionStart; render(true); focoTras("#" + t.id, pos); return; }
-  if ((d.nf || d.nm != null || d.ni) && a && t.tagName !== "SELECT" && t.type !== "checkbox") { nutriSet(a, d, t.value); return; }
+  if (a && S.alTab === "nutri" && (d.af || d.nf)) setTimeout(() => { const el = document.getElementById("nsug"), al = alumno(S.alSel); if (el && al) el.innerHTML = nutriSugHTML(al); }, 0);
+  if ((d.nf || d.nm != null || d.ni || d.ni2) && a && t.tagName !== "SELECT" && t.type !== "checkbox") { nutriSet(a, d, t.value); return; }
   if (d.af && a) { const v = t.type === "number" ? num(t.value) : t.value; a[d.af] = v; deb("al" + a.id + d.af, () => guardar("alumnos", a.id, { [d.af]: v })); return; }
   if (d.obj != null && a && t.type !== "checkbox" && t.tagName !== "SELECT") { a.objetivos[+d.obj][d.of] = t.value; deb("obj" + a.id, () => guardar("alumnos", a.id, { objetivos: a.objetivos })); return; }
   if ((d.nv || d.nvbw) && programa(S.progSel)) { const al = alumno(programa(S.progSel).alumno); if (!al) return;
