@@ -9,6 +9,7 @@ th.addsem { white-space: nowrap; }
 .nmac div { display: flex; flex-direction: column; } .nmac b { font-size: 22px; } .nmac span { font-size: 12px; color: var(--muted); }
 .nlist { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; } .nlist li { display: flex; justify-content: space-between; gap: 10px; border-top: 1px solid var(--line); padding-top: 6px; }
 .nutri-t td:first-child { min-width: 220px; } .nutri-t input { width: 100%; }
+.reg-dia { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 10px; } .reg-dia label { display: flex; flex-direction: column; gap: 4px; } .reg-dia input { width: 100%; font-size: 18px; }
 </style>
 <title>Calistenia Híbrida</title></head><body>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -916,6 +917,11 @@ function alumnosHTML() {
 const ACTIV = [["1.2", "Sedentario, solo entrena"], ["1.375", "Poco activo"], ["1.55", "Activo · entrena 3 a 5 días"], ["1.725", "Muy activo · entrena 6 o 7 días"], ["1.9", "Trabajo físico + entreno"]];
 const OBJN = [["-20", "Bajar grasa · −20%"], ["-10", "Bajar grasa suave · −10%"], ["0", "Mantener"], ["10", "Ganar músculo · +10%"], ["15", "Ganar músculo · +15%"]];
 const kcalMac = (pr, c, g) => Math.round((num(pr) || 0) * 4 + (num(c) || 0) * 4 + (num(g) || 0) * 9);
+const esCuerpo = l => l.tipo === "peso" || l.tipo === "diario";
+const mil = v => Math.round(num(v) || 0).toLocaleString("es-AR");
+const PASOS = [6000, 8000, 10000, 12000, 15000].map(x => [String(x), mil(x) + " pasos"]);
+const diariosDe = alId => (S.pesos || []).filter(x => x.alumno === alId && x.tipo === "diario").sort((x, y) => (x.fecha || "").localeCompare(y.fecha || ""));
+const registroHoy = alId => diariosDe(alId).find(x => x.fecha === hoyISO());
 const pesosDe = alId => (S.pesos || []).filter(x => x.alumno === alId && num(x.kg)).sort((x, y) => (x.fecha || "").localeCompare(y.fecha || ""));
 const pesoSemana = alId => pesosDe(alId).find(x => (x.sem || lunesDe(x.fecha)) === lunesDe(hoyISO()));
 const nutriVisible = a => { const n = a?.nutri; return !!n && n.visible !== false && (num(n.kcal) || (n.comidas || []).some(c => (c.items || []).length)); };
@@ -1005,7 +1011,16 @@ function pesoGrafHTML(pts, titulo) {
   const d = pts.map((x, i) => (i ? "L" : "M") + X(i).toFixed(1) + " " + Y(num(x.kg)).toFixed(1)).join(" "), dif = vs.at(-1) - vs[0];
   return `<div class="stack" style="gap:6px;max-width:480px"><div class="row" style="justify-content:space-between;align-items:baseline"><b>${esc(titulo)}</b><span class="mono" style="font-weight:700">${fmt(vs.at(-1))} kg</span></div>
     <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(titulo)}: de ${fmt(vs[0])} a ${fmt(vs.at(-1))} kg"><path d="${d}" fill="none" stroke="var(--ink)" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>${pts.map((x, i) => `<circle cx="${X(i).toFixed(1)}" cy="${Y(num(x.kg)).toFixed(1)}" r="3.5" fill="var(--ink)"><title>${fechaTxt(x.fecha)} · ${fmt(num(x.kg))} kg</title></circle>`).join("")}</svg>
-    <span class="muted small">${pts.length} ${pts.length === 1 ? "semana" : "semanas"} · ${dif > 0 ? `+${fmt(Math.round(dif * 10) / 10)} kg` : dif < 0 ? `−${fmt(Math.round(-dif * 10) / 10)} kg` : "sin cambios"} desde el ${fechaTxt(pts[0].fecha)}</span></div>`;
+    <span class="muted small">${pts.length} ${pts.length === 1 ? "registro" : "registros"} · ${dif > 0 ? `+${fmt(Math.round(dif * 10) / 10)} kg` : dif < 0 ? `−${fmt(Math.round(-dif * 10) / 10)} kg` : "sin cambios"} desde el ${fechaTxt(pts[0].fecha)}</span></div>`;
+}
+function barrasHTML(titulo, pts, campo, meta, unidad, color = "var(--ink)") {
+  const xs = pts.filter(x => num(x[campo])).slice(-21); if (!xs.length) return "";
+  const W = 320, H = 130, P = 22, mx = Math.max(meta || 0, ...xs.map(x => num(x[campo]))) * 1.1, bw = (W - 2 * P) / xs.length;
+  const Y = v => H - P - v / mx * (H - 2 * P), prom = Math.round(xs.reduce((t, x) => t + num(x[campo]), 0) / xs.length), cumple = meta ? xs.filter(x => num(x[campo]) >= meta).length : 0;
+  return `<div class="stack" style="gap:6px;max-width:480px"><div class="row" style="justify-content:space-between;align-items:baseline"><b>${esc(titulo)}</b><span class="mono small">promedio ${mil(prom)} ${unidad}</span></div>
+    <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(titulo)}, promedio ${mil(prom)} ${unidad}">${xs.map((x, i) => { const v = num(x[campo]); return `<rect x="${(P + i * bw + bw * 0.15).toFixed(1)}" y="${Y(v).toFixed(1)}" width="${(bw * 0.7).toFixed(1)}" height="${(H - P - Y(v)).toFixed(1)}" rx="2" fill="${meta && v >= meta ? "var(--ok)" : color}"><title>${fechaTxt(x.fecha)} · ${mil(v)} ${unidad}</title></rect>`; }).join("")}
+      ${meta ? `<line x1="${P}" x2="${W - P}" y1="${Y(meta).toFixed(1)}" y2="${Y(meta).toFixed(1)}" stroke="var(--muted)" stroke-dasharray="4 4"/><text x="${W - P}" y="${(Y(meta) - 4).toFixed(1)}" text-anchor="end" font-size="10" fill="var(--muted)">meta ${mil(meta)}</text>` : ""}</svg>
+    <span class="muted small">${xs.length} ${xs.length === 1 ? "día" : "días"}${meta ? ` · llegó a la meta ${cumple} de ${xs.length}` : ""}</span></div>`;
 }
 /* coach: pestaña Alimentación en la ficha del alumno */
 function nutriHTML(a) {
@@ -1035,6 +1050,7 @@ function nutriHTML(a) {
         <div class="field wide"><label class="lbl" for="nf-act">Actividad física</label><select id="nf-act" data-nf="act">${opt(ACTIV, n.act || "1.55")}</select></div>
         <div class="field"><label class="lbl" for="nf-modo">Objetivo</label><select id="nf-modo" data-nf="modo">${opt(MODOS, sg.modo || n.modo || "mant")}</select></div>
         ${(sg.modo || n.modo) !== "mant" && (sg.modo || n.modo) ? `<div class="field"><label class="lbl" for="nf-dif">${(sg.modo || n.modo) === "deficit" ? "Déficit" : "Superávit"}</label><select id="nf-dif" data-nf="dif">${opt(DIFS, String(num(n.dif) || 500))}</select></div>` : ""}</div>
+      <div class="fields"><div class="field"><label class="lbl" for="nf-pasos">Pasos diarios</label><select id="nf-pasos" data-nf="pasos">${opt([["", "Sin meta de pasos"]].concat(PASOS), String(n.pasos || ""))}</select></div></div>
       <p class="small" id="nsug">${nutriSugHTML(a)}</p>
       ${S.nutriConf === a.id ? `<div class="note warn small row" style="gap:8px">Esto reemplaza las comidas que cargaste. <button class="sm danger" data-act="nutriauto" data-id="si">Sí, armar de nuevo</button> <button class="sm" data-act="nutriautono">No</button></div>`
         : `<div class="row" style="gap:8px"><button class="pri" data-act="nutriauto">Armar alimentación automática</button><span class="muted small">4 comidas con 2 opciones cada una, todo pesado en crudo.</span></div>`}
@@ -1045,10 +1061,12 @@ function nutriHTML(a) {
     ${comidas || `<div class="panel empty"><p class="muted">Todavía no hay comidas cargadas.</p><button data-act="nutribase">Empezar con 4 comidas</button></div>`}
     <div class="row"><button data-act="nutriaddcom">+ Comida</button>${otros.length ? `<select id="nutri-copia" aria-label="Copiar plan de otro alumno" style="width:auto">${opt([["", "Copiar el plan de…"]].concat(otros.map(x => [x.id, nombreAl(x)])), "")}</select>` : ""}</div>
     <div class="panel stack"><label class="lbl" for="nf-notas">Indicaciones para el alumno</label><textarea id="nf-notas" data-nf="notas" rows="3" placeholder="Ej: tomá 3 litros de agua, los fines de semana podés cambiar la cena, creatina 5 g por día">${esc(n.notas || "")}</textarea></div>
-    <div class="panel stack"><h3 style="margin:0">Peso corporal semanal</h3>
-      ${pz.length ? pesoGrafHTML(pz, "Peso que anotó") + `<div class="tw"><table class="xl"><thead><tr><th>Semana</th><th>Peso</th><th>Cambio</th></tr></thead><tbody>${pz.slice().reverse().map((x, i, arr) => { const prev = arr[i + 1], df = prev ? num(x.kg) - num(prev.kg) : null; return `<tr><td>${fechaTxt(x.fecha)}</td><td class="mono">${fmt(num(x.kg))} kg</td><td class="mono">${df == null ? "—" : (df > 0 ? "+" : df < 0 ? "−" : "") + fmt(Math.round(Math.abs(df) * 10) / 10)}</td></tr>`; }).join("")}</tbody></table></div>
+    <div class="panel stack"><h3 style="margin:0">Registro del alumno: peso, pasos y bici</h3>
+      ${(() => { const dz = diariosDe(a.id), meta = num(n.pasos); return dz.length ? `<div class="charts">${barrasHTML("Pasos por día", dz, "pasos", meta, "pasos")}${barrasHTML("Bici (minutos)", dz, "bici", null, "min", "var(--muted)")}</div>
+        <div class="tw"><table class="xl"><thead><tr><th>Día</th><th>Peso en ayunas</th><th>Pasos</th><th>Bici</th></tr></thead><tbody>${dz.slice().reverse().slice(0, 30).map(x => `<tr><td>${fechaTxt(x.fecha)}</td><td class="mono">${num(x.kg) ? fmt(num(x.kg)) + " kg" : "—"}</td><td class="mono ${meta && num(x.pasos) >= meta ? "okc" : ""}">${num(x.pasos) ? mil(x.pasos) : "—"}</td><td class="mono">${num(x.bici) ? fmt(num(x.bici)) + " min" : "—"}</td></tr>`).join("")}</tbody></table></div>` : ""; })()}
+      ${pz.length ? pesoGrafHTML(pz, "Peso que anotó") + `<div class="tw"><table class="xl"><thead><tr><th>Fecha</th><th>Peso</th><th>Cambio</th></tr></thead><tbody>${pz.slice().reverse().slice(0, 30).map((x, i, arr) => { const prev = arr[i + 1], df = prev ? num(x.kg) - num(prev.kg) : null; return `<tr><td>${fechaTxt(x.fecha)}</td><td class="mono">${fmt(num(x.kg))} kg</td><td class="mono">${df == null ? "—" : (df > 0 ? "+" : df < 0 ? "−" : "") + fmt(Math.round(Math.abs(df) * 10) / 10)}</td></tr>`; }).join("")}</tbody></table></div>
         ${num(ult.kg) !== num(a.peso) ? `<div><button class="sm" data-act="nutripesoficha">Pasar ${fmt(num(ult.kg))} kg a la ficha</button> <span class="muted small">Así los cálculos de lastre y calorías usan el peso nuevo.</span></div>` : ""}`
-        : `<p class="muted small">El alumno anota su peso una vez por semana desde su app (pestaña Progreso). Todavía no anotó ninguno.</p>`}
+        : `<p class="muted small">El alumno anota su peso en ayunas, sus pasos y la bici desde su app (pestaña Progreso). Todavía no anotó nada.</p>`}
     </div></div>`;
 }
 function nutriSet(a, d, v) {
@@ -1078,11 +1096,18 @@ function cliNutriHTML(a) {
   </div>`;
 }
 function cliPesoHTML(a) {
-  const pz = pesosDe(a.id), ya = pesoSemana(a.id);
-  return `<div class="panel stack prog-card"><b>Tu peso corporal</b>
-    ${ya ? `<p class="small" style="margin:0">Esta semana anotaste <b class="mono">${fmt(num(ya.kg))} kg</b>. Si te pesaste de nuevo, lo podés corregir.</p>` : `<p class="small" style="margin:0">Pesate una vez por semana, en ayunas y el mismo día, y anotalo acá.</p>`}
-    <div class="row" style="gap:8px;flex-wrap:nowrap"><input id="cli-peso" inputmode="decimal" placeholder="Ej: 78,5" value="${esc(ya ? fmt(num(ya.kg)) : "")}" aria-label="Peso en kg" style="max-width:140px"><span class="muted">kg</span><button class="pri" data-act="clipeso">${ya ? "Corregir" : "Guardar"}</button></div>
-    ${pz.length > 1 ? pesoGrafHTML(pz, "Tu peso por semana") : ""}</div>`;
+  const pz = pesosDe(a.id), dz = diariosDe(a.id), hoy = registroHoy(a.id), meta = num(a.nutri?.pasos), v = k => hoy && num(hoy[k]) ? fmt(num(hoy[k])) : "";
+  return `<div class="panel stack prog-card"><div class="row" style="justify-content:space-between;align-items:baseline"><b>Registro de hoy</b>${hoy ? `<span class="chip ok">Guardado</span>` : ""}</div>
+    ${meta ? `<p class="small" style="margin:0">Tu meta: <b>${mil(meta)} pasos por día</b></p>` : ""}
+    <div class="reg-dia">
+      <label><span class="lbl">Peso en ayunas</span><span class="row" style="gap:6px;flex-wrap:nowrap"><input id="cli-peso" inputmode="decimal" placeholder="78,5" value="${esc(v("kg"))}"><span class="muted small">kg</span></span></label>
+      <label><span class="lbl">Pasos</span><input id="cli-pasos" inputmode="numeric" placeholder="${meta ? mil(meta) : "8.000"}" value="${esc(hoy && num(hoy.pasos) ? String(num(hoy.pasos)) : "")}"></label>
+      <label><span class="lbl">Bici (si hiciste)</span><span class="row" style="gap:6px;flex-wrap:nowrap"><input id="cli-bici" inputmode="numeric" placeholder="0" value="${esc(v("bici"))}"><span class="muted small">min</span></span></label>
+    </div>
+    <button class="pri" data-act="cliregistro">${hoy ? "Actualizar" : "Guardar"}</button>
+    ${pz.length > 1 ? pesoGrafHTML(pz, "Tu peso") : ""}
+    ${dz.some(x => num(x.pasos)) ? barrasHTML("Tus pasos", dz, "pasos", meta, "pasos") : ""}
+    ${dz.some(x => num(x.bici)) ? barrasHTML("Tu bici (minutos)", dz, "bici", null, "min", "var(--muted)") : ""}</div>`;
 }
 function perfilHTML(a) {
   const edad = a.nacimiento ? Math.floor(diasDesde(a.nacimiento) / 365.25) : null;
@@ -2103,7 +2128,7 @@ function clienteHTML(id) {
   const d = p.dias[S.cliDia];
   const tab = S.cliTab || "hoy", hayCorr = S.reportes.some(r => r.alumno === a.id) || S.seguimiento.some(v => v.alumno === a.id && v.visible !== false && ((v.marcas || []).length || v.nota));
   const cuerpo = tab === "prog" ? cliPesoHTML(a) + cliProgresoHTML(a) : tab === "comida" ? cliNutriHTML(a) : tab === "corr" ? clienteSegHTML(a) : `
-    ${!pesoSemana(a.id) ? `<div class="panel row nudge" style="gap:10px;justify-content:space-between"><span class="small">Anotá tu peso de esta semana</span><button class="sm" data-act="clitab" data-id="prog">Anotar</button></div>` : ""}
+    ${!registroHoy(a.id) ? `<div class="panel row nudge" style="gap:10px;justify-content:space-between"><span class="small">Anotá tu peso en ayunas y tus pasos de hoy</span><button class="sm" data-act="clitab" data-id="prog">Anotar</button></div>` : ""}
     ${p.dias.length > 1 ? `<div class="cdias">${p.dias.map((x, i) => `<button data-act="clidia" data-id="${i}" ${i === S.cliDia ? 'aria-current="true"' : ""}><span>${omit[i] ? "✕" : hechos[i] ? "✓" : i + 1}</span>${esc(x.nombre)}</button>`).join("")}</div>` : ""}
     ${d ? cliSesionHTML(p, a, d, w, hechos[S.cliDia]) : `<div class="panel empty"><p class="muted">Tu coach todavía no cargó sesiones.</p></div>`}`;
   return `<div class="stack client capp">
@@ -3929,6 +3954,16 @@ Object.assign(ACT, {
     S.regDirty = true; cliVivo(el("reps") || el("seg")); b.closest(".cli-set")?.classList.add("hecha");
     if (b.dataset.desc !== undefined && !(RELOJ.modo === "emom")) { const sg = descSeg(b.dataset.desc); relojIniciar("desc", sg, b.dataset.tx); }
     return "keep"; },
+  async cliregistro() { const val = id => { const t = $(id)?.value; return t == null || String(t).trim() === "" ? null : num(String(t).replace(/\./g, (m, i, str) => /\.\d{3}$/.test(str) ? "" : m)); };
+    const kg = val("#cli-peso"), pasos = val("#cli-pasos"), bici = val("#cli-bici");
+    if (kg == null && pasos == null && bici == null) { toast("Completá al menos un dato"); return "keep"; }
+    if (kg != null && (kg < 25 || kg > 300)) { toast("El peso va en kg, por ejemplo 78,5"); return "keep"; }
+    if (pasos != null && (pasos < 0 || pasos > 100000)) { toast("Revisá los pasos"); return "keep"; }
+    const a = S.modoAlumno ? S.alumnos[0] : alumno(programa(S.progSel)?.alumno) || S.alumnos[0]; if (!a) return "keep";
+    const pid = progActual(a.id)?.p?.id || S.programas.find(x => x.alumno === a.id)?.id; if (!pid) { toast("Tu coach tiene que cargarte un programa primero"); return "keep"; }
+    const hoy = hoyISO(), id = `${pid}_dia_${hoy}`, doc = { tipo: "diario", alumno: a.id, prog: pid, fecha: hoy, ...(kg != null ? { kg } : {}), ...(pasos != null ? { pasos: Math.round(pasos) } : {}), ...(bici != null ? { bici: Math.round(bici) } : {}) };
+    try { await S.db.collection("logs").doc(id).set(doc); } catch (er) { toast("No se pudo guardar. Revisá la conexión."); return "keep"; }
+    S.pesos = (S.pesos || []).filter(x => x.id !== id).concat([{ id, ...doc }]); toast("Guardado"); render(true); return "keep"; },
   async clipeso() { const v = num($("#cli-peso")?.value); if (!v || v < 25 || v > 300) { toast("Poné tu peso en kg, por ejemplo 78,5"); return "keep"; }
     const a = S.modoAlumno ? S.alumnos[0] : alumno(programa(S.progSel)?.alumno) || S.alumnos[0]; if (!a) return "keep";
     const pid = progActual(a.id)?.p?.id || S.programas.find(x => x.alumno === a.id)?.id; if (!pid) { toast("Tu coach tiene que cargarte un programa primero"); return "keep"; }
@@ -4208,7 +4243,7 @@ async function salir() { await sb.auth.signOut(); location.reload(); }
     S.modoAlumno = true; S.editor = false; est.textContent = ""; document.body.classList.add("alumno");
     const r = await sb.rpc("alumno_datos", { a_id: aid, a_clave: k });
     if (r.error || !r.data) { S.cargado = true; S.linkMalo = true; render(); return; }
-    const D = r.data; S.alumnos = [D.alumno]; S.programas = (D.programas || []).map(p => ({ ...p, dias: p.dias || [] })); S.logs = (D.logs || []).filter(l => l.tipo !== "peso"); S.pesos = (D.logs || []).filter(l => l.tipo === "peso"); S.reportes = D.reportes || []; S.seguimiento = D.seguimiento || []; S.rutas = D.rutas || [];
+    const D = r.data; S.alumnos = [D.alumno]; S.programas = (D.programas || []).map(p => ({ ...p, dias: p.dias || [] })); S.logs = (D.logs || []).filter(l => !esCuerpo(l)); S.pesos = (D.logs || []).filter(esCuerpo); S.reportes = D.reportes || []; S.seguimiento = D.seguimiento || []; S.rutas = D.rutas || [];
     S.db = dbAlumno(aid, k); S.cargado = true; S.colsOk = true;
     const pa = progActual(aid), pid = pa?.p?.id || S.programas[0]?.id;
     if (pid) location.hash = "#ver-" + pid; else S.sinPrograma = true;
@@ -4225,7 +4260,7 @@ async function salir() { await sb.auth.signOut(); location.reload(); }
   const listos = new Set();
   const sub = col => db.collection(col).onSnapshot(snap => {
     let nuevos = snap.docs.map(x => ({ id: x.id, ...JSON.parse(JSON.stringify(x.data())) }));
-    if (col === "logs") { const pz = nuevos.filter(x => x.tipo === "peso"); if (JSON.stringify(pz) !== JSON.stringify(S.pesos || [])) { S.pesos = pz; if (S.cargado) setTimeout(() => render(true), 0); } nuevos = nuevos.filter(x => x.tipo !== "peso"); }
+    if (col === "logs") { const pz = nuevos.filter(esCuerpo); if (JSON.stringify(pz) !== JSON.stringify(S.pesos || [])) { S.pesos = pz; if (S.cargado) setTimeout(() => render(true), 0); } nuevos = nuevos.filter(x => !esCuerpo(x)); }
     const igual = S.cargado && nuevos.length === S[col].length && nuevos.every(n => { const v = S[col].find(x => x.id === n.id); return v && JSON.stringify(v) === JSON.stringify(n); });
     if (igual) { listos.add(col); return; }
     if (col === "programas") nuevos.forEach(n => { n.dias = n.dias || []; if (timers[n.id]?.pend) { const v = S.programas.find(x => x.id === n.id); if (v) Object.assign(n, { dias: v.dias, nombre: v.nombre, inicio: v.inicio, bloque: v.bloque, semanas: v.semanas }); } });
