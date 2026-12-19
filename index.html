@@ -2144,7 +2144,7 @@ function clienteHTML(id) {
 function cliSesionHTML(p, a, d, w, done) {
   const key = `cli_${p.id}_${w}_${d.id}`; let bor = {}; try { bor = JSON.parse(localStorage.getItem(key) || "{}"); } catch (e) {}
   const prev = S.logs.find(l => l.id === `${p.id}_${w}_${d.id}`);
-  const V = (exId, i, f) => { const b = bor[`s|${exId}|${i}|${f}`]; if (b != null) return b; const v = prev?.series?.[exId]?.[i]?.[f]; return v ?? ""; };
+  const V = (exId, i, f, def) => { const b = bor[`s|${exId}|${i}|${f}`]; if (b != null) return b; if (prev && !prev.omitido) { const v = prev.series?.[exId]?.[i]?.[f]; return v ?? ""; } return def ?? ""; };
   const G = (k, def) => bor[k] ?? def ?? "";
   const aw = { ...a }; if (num(G("bw", prev?.bw))) aw.peso = num(G("bw", prev?.bw));
   let ls = null;
@@ -2158,11 +2158,12 @@ function cliSesionHTML(p, a, d, w, done) {
     let best = null;
     const filas = Array.from({ length: Math.max(nS, (prev?.series?.[ex.id] || []).length) }, (_, i) => {
       const o = obj(i), nm = f => `s|${ex.id}|${i}|${f}`;
-      const inp = (f, ph, im = "decimal") => `<input name="${nm(f)}" value="${esc(V(ex.id, i, f))}" placeholder="${esc(ph)}" inputmode="${im}" aria-label="${f} serie ${i + 1}">`;
+      const pre = i < nS ? (f => f === "reps" ? (num(o.r) ?? repsMin(o.r) ?? "") : f === "seg" ? (num(o.r) ?? "") : f === "kg" ? (o.kg === "" || o.kg == null ? "" : fmt(o.kg)) : "") : () => "";
+      const inp = (f, ph, im = "decimal") => `<input name="${nm(f)}" value="${esc(V(ex.id, i, f, pre(f)))}" placeholder="${esc(ph)}" inputmode="${im}" aria-label="${f} serie ${i + 1}">`;
       const ok = `<button type="button" class="sm cli-ok" data-act="clihecho" data-id="${ex.id}|${i}" data-desc="${esc(ex.met === "emom" ? "" : pl.desc ?? "")}" data-tx="${esc(ex.nombre)}" data-r="${esc(o.r)}" data-kg="${esc(o.kg)}" data-rir="${rirObj ?? ""}" title="Hice lo planificado" aria-label="Serie ${i + 1} hecha como estaba planificada">✓</button>`;
       const cols = seg ? inp("seg", o.r === "" ? "seg" : o.r + " s") + inp("cal", "1 a 5", "numeric") + inp("asis", "asist.", "text")
         : inp("reps", o.r === "" ? "reps" : String(o.r)) + inp("kg", kgPh(o)) + selEsf(nm("rir"), V(ex.id, i, "rir"), "rir", `RIR serie ${i + 1}`);
-      const r0 = rmOk ? rmSet(aw, ex, V(ex.id, i, "kg"), V(ex.id, i, "reps"), V(ex.id, i, "rir")) : null; if (r0 && (!best || r0.v > best.v)) best = r0;
+      const r0 = rmOk ? rmSet(aw, ex, V(ex.id, i, "kg", pre("kg")), V(ex.id, i, "reps", pre("reps")), V(ex.id, i, "rir")) : null; if (r0 && (!best || r0.v > best.v)) best = r0;
       return `<div class="cli-set"><div class="cli-row ${rmOk ? "" : "norm"}"><span class="mono">${i + 1}</span>${cols}${ok}${rmOk ? `<span class="cli-rmc mono" data-rmc="${ex.id}|${i}">${r0 ? esc(r0.txt) : "—"}</span>` : ""}</div>
         <input class="cli-nota" name="${nm("n")}" value="${esc(V(ex.id, i, "n"))}" placeholder="Nota serie ${i + 1}: si te pasó algo" aria-label="Nota serie ${i + 1}"></div>`;
     }).join("");
@@ -2178,7 +2179,7 @@ function cliSesionHTML(p, a, d, w, done) {
   }).join("");
   return `<form class="cliform day" data-prog="${p.id}" data-w="${w}" data-dia="${d.id}" data-key="${key}">
     <div class="dayh"><h3>${esc(d.nombre)}</h3>${prev?.omitido ? `<span class="chip warn">No la hiciste</span>` : done ? `<span class="chip ok">Registrada</span>` : ""}<span style="flex:1"></span>${done ? (prev?.omitido ? `<button type="button" class="sm ghost" data-act="clinoomit" data-id="${esc(p.id)}|${w}|${esc(d.id)}">Deshacer</button>` : "") : `<button type="button" class="sm ghost" data-act="cliomitir" data-id="${esc(p.id)}|${w}|${esc(d.id)}">No lo hice</button>`}</div>
-    <p class="muted small" style="padding:10px 14px 0">Anotá lo que hiciste en cada serie. Si la hiciste tal cual, tocá <b>✓</b>. <b>RIR</b>: cuántas reps más te quedaban (0 = fallo). Al costado ves el 1RM teórico que sale de esa serie.</p>
+    <p class="muted small" style="padding:10px 14px 0">Ya viene cargado lo planificado. <b>Cambiá solo lo que hiciste distinto</b> (por ejemplo, si usaste otro peso o hiciste otras reps) y <b>borrá las series que no hiciste</b>. Tocá <b>✓</b> al terminar cada serie para arrancar el descanso. <b>RIR</b>: cuántas reps más te quedaban (0 = fallo).</p>
     ${bloques}
     <div class="ex"><div class="fields"><div class="field"><label class="lbl">Fecha</label><input name="fecha" type="date" value="${esc(G("fecha", prev?.fecha || hoyISO()))}"></div>
       <div class="field"><label class="lbl">Tu peso hoy</label><input name="bw" inputmode="decimal" value="${esc(G("bw", prev?.bw ?? a.peso ?? ""))}"></div>
@@ -2227,7 +2228,8 @@ async function cliEnviar(f) {
   if (ok) { const i = S.logs.findIndex(l => l.id === id); if (i >= 0) S.logs[i] = { id, ...clon(doc) }; else S.logs.push({ id, ...clon(doc) });
     try { localStorage.removeItem(f.dataset.key); } catch (e) {} S.regDirty = false;
     msg.innerHTML = `<p style="color:var(--ok)"><b>Sesión guardada.</b> Tu coach ya la ve en su app.</p>`;
-    const sig = semanaDe(p); if (sig > w) { toast(`Semana ${w + 1} completa: ya tenés la semana ${sig + 1}`); setTimeout(() => { if (!editando()) render(true); window.scrollTo({ top: 0, behavior: "smooth" }); }, 900); } else toast("Sesión guardada"); return; }
+    const sig = semanaDe(p); if (sig > w) toast(`Semana ${w + 1} completa: ya tenés la semana ${sig + 1}`); else toast("Sesión guardada ✓");
+    try { document.activeElement?.blur?.(); } catch (e) {} render(true); window.scrollTo({ top: 0, behavior: "smooth" }); return; }
   const caja = `<textarea readonly rows="6" style="width:100%;font-family:var(--mono);font-size:12px">${esc(txt)}</textarea>`;
   const okc = () => { msg.innerHTML = `<p style="color:var(--ok)">Copiado. Pegalo en el chat con tu coach y queda en tu historial.</p>${wa}`; };
   const no = () => { msg.innerHTML = `<p>Copiá este texto y mandáselo a tu coach:</p>${caja}${wa}`; msg.querySelector("textarea").select(); };
