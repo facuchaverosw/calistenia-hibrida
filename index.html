@@ -14,6 +14,8 @@ th.addsem { white-space: nowrap; }
 .q-sec .chk.q-op { display: flex; gap: 10px; align-items: flex-start; justify-content: flex-start; text-align: left; line-height: 1.35; width: 100%; }
 .q-sec .chk.q-op input { width: 18px; min-width: 18px; height: 18px; flex: none; margin: 2px 0 0; padding: 0; }
 .q-sk { display: flex; flex-direction: column; gap: 4px; } .q-sk select { flex: 1; min-width: 0; }
+.q-rm input { width: 72px; min-width: 0; flex: 0 1 72px; } .q-rm input[name^="rm_"] { flex-basis: 80px; width: 80px; }
+.rm-tab th, .rm-tab td { text-align: center; white-space: nowrap; } .rm-tab td:first-child, .rm-tab th:first-child { text-align: left; white-space: normal; min-width: 120px; }
 .q-tab th { text-align: left; white-space: nowrap; color: var(--muted); font-weight: 600; width: 1%; padding-right: 14px; vertical-align: top; } .q-tab td { white-space: normal; }
 </style>
 <title>Calistenia Híbrida</title></head><body>
@@ -1137,7 +1139,28 @@ const ELEM_AL = [["barra", "Barra de dominadas"], ["paralelas", "Paralelas"], ["
 const CARDIO_AL = [["caminar", "Caminar"], ["bici", "Bici"], ["correr", "Correr"], ["nadar", "Nadar"], ["ninguno", "Ninguno"]];
 const ALIM_NO = [["pollo", "Pollo"], ["carne", "Carne roja"], ["huevo", "Huevos"], ["yogur", "Yogur griego"], ["avena", "Avena"], ["arroz", "Arroz"], ["fideos", "Fideos"], ["pan", "Pan"], ["tostadas", "Tostadas de arroz"], ["nueces", "Frutos secos"], ["fruta", "Frutas"], ["verdura", "Verduras"], ["cafe", "Café"], ["aceite", "Aceite de oliva"]];
 const TRABAJO_AL = [["sentado", "Sentado la mayor parte del día"], ["pie", "De pie o caminando bastante"], ["fisico", "Trabajo físico pesado"]];
-const RM_AL = [["dominada", "Dominada (lastre en kg)"], ["fondos", "Fondos (lastre en kg)"], ["muscleup", "Muscle up (lastre en kg)"], ["sentadilla", "Sentadilla (kg)"], ["pesomuerto", "Peso muerto (kg)"], ["banco", "Press banca (kg)"]];
+const RM_AL = [["dominada", "Dominada (lastre en kg)"], ["fondos", "Fondos (lastre en kg)"], ["muscleup", "Muscle up (lastre en kg)"], ["sentadilla", "Sentadilla (kg)"], ["pesomuerto", "Peso muerto (kg)"], ["banco", "Press banca (kg)"], ["militar", "Press militar (kg)"]];
+/* 1RM estimado: tabla clásica de % por repeticiones (1 a 10); más de 10 reps, Epley. En calistenia se calcula sobre el peso total (corporal + lastre). */
+const PCT_RM = [0, 100, 95, 93, 90, 87, 85, 83, 80, 77, 75];
+const LASTRE_RM = new Set(["dominada", "fondos", "muscleup"]);
+const rm1 = (kg, reps) => { kg = num(kg); reps = Math.round(num(reps) || 0); if (kg == null || reps < 1) return null; return reps <= 10 ? kg * 100 / PCT_RM[reps] : kg * (1 + reps / 30); };
+function rmDeForm(f, k) {
+  const bw = num(f.peso) || 0, L = LASTRE_RM.has(k);
+  if (num(f["rm_" + k]) != null) return { rm: num(f["rm_" + k]), est: false };
+  const r = num(f["rmr_" + k]), w = num(f["rmk_" + k]); if (!r || w == null) return null;
+  const tot = rm1((L ? bw : 0) + w, r); if (tot == null) return null;
+  return { rm: Math.round((L ? tot - bw : tot) * 2) / 2, est: true, desde: `${fmt(r)} × ${L && w >= 0 ? "+" : ""}${fmt(w)} kg` };
+}
+/* tabla de cargas de 1 a 10 repeticiones a partir del 1RM */
+function tablaRMHTML(rms, bw) {
+  const filas = RM_AL.filter(([k]) => rms[k] && rms[k].rm != null); if (!filas.length) return `<p class="muted small" style="margin:0">Todavía no hay RM cargados.</p>`;
+  const r125 = x => Math.round(x / 1.25) * 1.25;
+  const celda = (k, pc) => { const L = LASTRE_RM.has(k), rm = rms[k].rm; if (!L) return `${fmt(r125(rm * pc / 100))}`; if (!bw) return "—"; const l = r125((bw + rm) * pc / 100 - bw); return Math.abs(l) < 0.7 ? "PC" : l > 0 ? `+${fmt(l)}` : `−${fmt(-l)}`; };
+  return `<div class="tw"><table class="xl rm-tab"><thead><tr><th>Ejercicio</th>${PCT_RM.slice(1).map((pc, i) => `<th>${i + 1} rep${i ? "s" : ""}<br><span class="muted">${pc}%</span></th>`).join("")}</tr></thead><tbody>
+    ${filas.map(([k, t]) => `<tr><td><b>${esc(t.split(" (")[0])}</b>${rms[k].est ? `<br><span class="muted small">estimado de ${esc(rms[k].desde)}</span>` : ""}</td>${PCT_RM.slice(1).map(pc => `<td class="mono">${celda(k, pc)}</td>`).join("")}</tr>`).join("")}
+  </tbody></table></div><p class="muted small" style="margin:0">En dominadas, fondos y muscle up es el lastre (con ${bw ? fmt(bw) + " kg de peso corporal" : "peso corporal"}): PC = solo peso corporal; con − hace falta asistencia.</p>`;
+}
+const rmsAlumno = (a, f) => { const o = {}; RM_AL.forEach(([k]) => { const x = f ? rmDeForm(f, k) : null; if (x) o[k] = x; else if (num(a.rm?.[k]) != null) o[k] = { rm: num(a.rm[k]), est: false }; }); return o; };
 const formDe = alId => (S.formularios || []).find(f => f.id === alId || f.alumno === alId) || null;
 function cuestHTML(f) {
   f = f || {}; const v = k => esc(f[k] ?? ""), has = (k, x) => (f[k] || []).includes(x);
@@ -1155,9 +1178,12 @@ function cuestHTML(f) {
     ${sec("¿Qué skills querés lograr?", `<div class="q-grid">${checks("skills", skillsOps)}</div>
       <div class="stack" style="gap:10px">${Object.entries(SKILLS).map(([k, d]) => `<div class="q-sk"><span class="lbl">${d.nombre}</span><div class="row" style="gap:8px;flex-wrap:nowrap"><select name="sk_${k}" aria-label="${d.nombre}: etapa">${opt([["", "No lo trabajé"]].concat(d.niveles.map(x => [x, x])), f["sk_" + k] || "")}</select><input name="seg_${k}" inputmode="numeric" placeholder="seg" aria-label="${d.nombre}: segundos que aguantás" value="${v("seg_" + k)}" style="max-width:80px"><span class="muted small">seg</span></div></div>`).join("")}</div>`, "Marcá las que querés. En cada estático elegí la etapa en la que estás y cuántos segundos aguantás más o menos en esa etapa.")}
     ${sec("Tu nivel", radios("nivel", NIV_AL))}
-    ${sec("Tus máximos (RM)", `<div class="fields">${RM_AL.map(([k, t]) => `<div class="field"><label class="lbl">${t}</label><input name="rm_${k}" inputmode="decimal" value="${v("rm_" + k)}"></div>`).join("")}
+    ${sec("Tus máximos (RM)", `<div class="stack" style="gap:12px">${RM_AL.map(([k, t]) => `<div class="q-rm"><span class="lbl">${t.split(" (")[0]}${LASTRE_RM.has(k) ? " · lastre" : ""}</span><div class="row" style="gap:6px;flex-wrap:nowrap;align-items:center">
+        <input name="rm_${k}" inputmode="decimal" placeholder="1RM" aria-label="${t}: 1RM en kg" value="${v("rm_" + k)}"><span class="muted small">kg</span><span class="muted small" style="padding:0 4px">o</span>
+        <input name="rmr_${k}" inputmode="numeric" placeholder="reps" aria-label="${t}: repeticiones" value="${v("rmr_" + k)}"><span class="muted small">×</span><input name="rmk_${k}" inputmode="decimal" placeholder="kg" aria-label="${t}: kilos de esa serie" value="${v("rmk_" + k)}"><span class="muted small">kg</span></div></div>`).join("")}</div>
+      <div class="fields">
       <div class="field"><label class="lbl">Dominadas seguidas (máximo)</label><input name="max_dom" inputmode="numeric" value="${v("max_dom")}"></div>
-      <div class="field"><label class="lbl">Fondos seguidos (máximo)</label><input name="max_fon" inputmode="numeric" value="${v("max_fon")}"></div></div>`, "El peso máximo que movés para 1 repetición. En dominadas, fondos y muscle up va solo el lastre que te colgás.")}
+      <div class="field"><label class="lbl">Fondos seguidos (máximo)</label><input name="max_fon" inputmode="numeric" value="${v("max_fon")}"></div></div>`, "Si sabés tu máximo para 1 repetición, ponelo en 1RM. Si no, poné una serie pesada que hayas hecho: cuántas repeticiones y con cuánto peso (ej: 6 × 15 kg). En dominadas, fondos y muscle up va solo el lastre que te colgás.")}
     ${sec("Tu tiempo", `<span class="lbl">Días que podés entrenar</span><div class="q-grid">${checks("dias", DIAS_SEM)}</div>
       <div class="field"><label class="lbl">Tiempo por entrenamiento</label><select name="minutos">${opt([["45", "45 minutos"], ["60", "1 hora"], ["90", "1 hora y media"], ["120", "2 horas"]], f.minutos || "60")}</select></div>`)}
     ${sec("¿Con qué elementos contás?", `<div class="q-grid">${checks("elementos", ELEM_AL)}</div>`)}
@@ -1182,7 +1208,7 @@ function cuestResumenHTML(f) {
   const t = (ops, k) => (ops.find(x => x[0] === k) || [, k || "—"])[1], lst = (ops, arr) => (arr || []).map(k => t(ops, k)).join(", ") || "—";
   const filas = [["Objetivo", t(OBJ_AL, f.objetivo)], ["Nivel", t(NIV_AL, f.nivel).split(":")[0]], ["Datos", [f.sexo === "f" ? "Mujer" : "Hombre", f.edad && f.edad + " años", f.altura && f.altura + " cm", f.peso && f.peso + " kg"].filter(Boolean).join(" · ")],
     ["Skills", lst(Object.entries(SKILLS).map(([k, d]) => [k, d.nombre]).concat([["mu", "Muscle up"], ["hspu", "Flexiones en vertical"]]), f.skills) + (Object.keys(SKILLS).some(k => f["sk_" + k]) ? " · " + Object.keys(SKILLS).filter(k => f["sk_" + k]).map(k => `${SKILLS[k].nombre}: ${f["sk_" + k]}${f["seg_" + k] ? ` (${f["seg_" + k]} s)` : ""}`).join(", ") : "")],
-    ["RM", RM_AL.filter(([k]) => f["rm_" + k]).map(([k, x]) => `${x.split(" (")[0]} ${f["rm_" + k]} kg`).join(" · ") || "—"], ["Máximos", [f.max_dom && f.max_dom + " dominadas", f.max_fon && f.max_fon + " fondos"].filter(Boolean).join(" · ") || "—"],
+    ["RM", RM_AL.map(([k, x]) => [k, x, rmDeForm(f, k)]).filter(z => z[2]).map(([k, x, r]) => `${x.split(" (")[0]} ${LASTRE_RM.has(k) ? "+" : ""}${fmt(r.rm)} kg${r.est ? ` (estimado de ${r.desde})` : ""}`).join(" · ") || "—"], ["Máximos", [f.max_dom && f.max_dom + " dominadas", f.max_fon && f.max_fon + " fondos"].filter(Boolean).join(" · ") || "—"],
     ["Días", lst(DIAS_SEM, f.dias) + ` · ${f.minutos || 60} min`], ["Elementos", lst(ELEM_AL, f.elementos)], ["Lesiones", f.lesiones || "—"], ["Otras actividades", f.otras || "—"],
     ["Cardio", `le gusta: ${lst(CARDIO_AL, f.cardio_si)} · no le gusta: ${lst(CARDIO_AL, f.cardio_no)}`], ["Alimentación", `${f.comidas || 4} comidas · ${({ deficit: "déficit", mant: "mantenimiento", superavit: "superávit" })[f.nutri_obj] || "—"} · ${t(TRABAJO_AL, f.trabajo)}`],
     ["No come", [lst(ALIM_NO, f.no_come), f.no_otro].filter(x => x && x !== "—").join(", ") || "—"]];
@@ -1265,7 +1291,7 @@ function generarDesdeForm(al, f) {
 /* pasa las respuestas a la ficha y arma la alimentación (oculta hasta activar) */
 function aplicarFormAlumno(a, f) {
   const nn = x => num(x); if (nn(f.peso)) a.peso = nn(f.peso); if (nn(f.altura)) a.altura = nn(f.altura); if (f.sexo) a.sexo = f.sexo;
-  a.rm = { ...(a.rm || {}) }; RM_AL.forEach(([k]) => { if (nn(f["rm_" + k]) != null) a.rm[k] = nn(f["rm_" + k]); });
+  a.rm = { ...(a.rm || {}) }; RM_AL.forEach(([k]) => { const x = rmDeForm(f, k); if (x) a.rm[k] = x.rm; });
   a.skills = { ...(a.skills || {}) }; Object.keys(SKILLS).forEach(k => { if (f["sk_" + k]) a.skills[k] = { ...(a.skills[k] || {}), nivel: f["sk_" + k], ...(nn(f["seg_" + k]) != null ? { seg: nn(f["seg_" + k]) } : {}) }; });
   if (f.lesiones && !(a.lesiones || "").includes(f.lesiones)) a.lesiones = [a.lesiones, f.lesiones].filter(Boolean).join(" · ");
   const ndias = (f.dias || []).length || 4, base = f.trabajo === "fisico" ? 2 : f.trabajo === "pie" ? 1 : 0, act = ACTIV[Math.min(4, base + 1 + (ndias >= 3 && base === 0 ? 1 : 0) + (ndias >= 5 ? 1 : 0))][0];
@@ -1275,12 +1301,19 @@ function aplicarFormAlumno(a, f) {
   if (f.no_otro) a.nutri.notas = ((a.nutri.notas || "") + `\nNo come: ${f.no_otro}`).trim();
   return ok;
 }
+function indicHTML(a) {
+  return `<div class="panel stack"><div class="row" style="justify-content:space-between"><h3 style="margin:0">Indicaciones del plan (para Claude)</h3>${window.SpeechRecognition || window.webkitSpeechRecognition ? `<button class="sm" data-act="dictar" data-id="${a.id}">${S.dictando ? "■ Parar" : "🎤 Dictar"}</button>` : ""}</div>
+    <textarea id="indic-${a.id}" data-af="indic" rows="6" placeholder="Ej: Primero front lever advanced tuck 5×6 s. Después dominadas 4×6 con el peso de 6 reps de la tabla, +2,5 kg por semana. Fondos 3×8. Martes y viernes handstand. 4 semanas.">${esc(a.indic || "")}</textarea>
+    <p class="muted small" style="margin:0">Escribí o dictá cómo querés el plan (también podés usar el micrófono del teclado del celu). Se guarda solo. Después decile a Claude en el chat <b>"armá el plan de ${esc(nombreAl(a))}"</b>: lee el cuestionario, la tabla de RM y estas indicaciones, y te lo deja como borrador para revisar.</p></div>`;
+}
 function cuestCoachHTML(a) {
   const f = formDe(a.id);
-  if (!f) return `<div class="panel stack"><h3 style="margin:0">Todavía no completó el cuestionario</h3><p class="muted small" style="margin:0">Cuando le mandes su link y lo abra sin programa cargado, le aparece el cuestionario. Apenas lo manda, lo ves acá y armás el borrador con un toque.</p><div class="row"><button data-act="linkal" data-id="${a.id}">Copiar link del alumno</button><span class="muted small" id="linkalMsg"></span></div></div>`;
+  if (!f) return `${Object.keys(rmsAlumno(a, null)).length ? `<div class="panel stack"><h3 style="margin:0">Tabla de RM</h3>${tablaRMHTML(rmsAlumno(a, null), num(a.peso))}</div>` : ""}${indicHTML(a)}<div class="panel stack"><h3 style="margin:0">Todavía no completó el cuestionario</h3><p class="muted small" style="margin:0">Cuando le mandes su link y lo abra sin programa cargado, le aparece el cuestionario. Apenas lo manda, lo ves acá y armás el borrador con un toque.</p><div class="row"><button data-act="linkal" data-id="${a.id}">Copiar link del alumno</button><span class="muted small" id="linkalMsg"></span></div></div>`;
   const bor = S.programas.filter(p => p.alumno === a.id && p.borrador);
   return `<div class="stack"><div class="panel stack"><div class="row" style="justify-content:space-between"><h3 style="margin:0">Respuestas del cuestionario</h3><span class="muted small">${f.enviado ? "Enviado el " + fechaTxt(String(f.enviado).slice(0, 10)) : ""}</span></div>${cuestResumenHTML(f)}</div>
-    <div class="panel stack"><h3 style="margin:0">Armado automático</h3><p class="small" style="margin:0">Arma un <b>borrador</b> de 4 semanas con la estructura de tus planillas (calentamiento, estático, dinámico, básicos en pirámide con +2,5 kg por semana, core y accesorios; días de handstand y tren inferior según lo que eligió) y la <b>alimentación</b> con sus comidas y sin lo que no come. También pasa peso, altura, RM y skills a la ficha. <b>El alumno no ve nada hasta que lo actives.</b></p>
+    <div class="panel stack"><h3 style="margin:0">Tabla de RM</h3>${tablaRMHTML(rmsAlumno(a, f), num(f.peso) || num(a.peso))}</div>
+    ${indicHTML(a)}
+    <div class="panel stack"><h3 style="margin:0">Armado automático rápido</h3><p class="small" style="margin:0">Arma un <b>borrador</b> de 4 semanas con la estructura de tus planillas (calentamiento, estático, dinámico, básicos en pirámide con +2,5 kg por semana, core y accesorios; días de handstand y tren inferior según lo que eligió) y la <b>alimentación</b> con sus comidas y sin lo que no come. También pasa peso, altura, RM y skills a la ficha. <b>El alumno no ve nada hasta que lo actives.</b></p>
       <div class="row"><button class="pri" data-act="armarform" data-id="${a.id}">${bor.length ? "Armar otro borrador" : "Armar borrador"}</button>${bor.map(p => `<button data-act="abrirprog" data-id="${p.id}">Ver borrador: ${esc(p.nombre)}</button>`).join("")}</div></div></div>`;
 }
 function perfilHTML(a) {
@@ -4174,6 +4207,14 @@ Object.assign(ACT, {
     const ids = S.logs.filter(l => l.id.startsWith(id + "_") && num(l.w) != null && num(l.w) >= hasta).map(l => l.id);
     ids.forEach(x => borrarDoc("logs", x)); S.semConf = null; toast(`Listo: borré ${ids.length}. Ahora ve la semana ${hasta + 1}`); },
   editcuest() { S.editCuest = true; },
+  dictar(id) { const SR = window.SpeechRecognition || window.webkitSpeechRecognition; if (!SR) return "keep";
+    if (S.dictando) { try { S.rec?.stop(); } catch (e) {} S.dictando = false; return; }
+    const a = alumno(id), rec = new SR(); rec.lang = "es-AR"; rec.continuous = true; rec.interimResults = false; S.rec = rec; S.dictando = true;
+    rec.onresult = ev => { let t = ""; for (let i = ev.resultIndex; i < ev.results.length; i++) if (ev.results[i].isFinal) t += ev.results[i][0].transcript; if (!t || !a) return;
+      a.indic = ((a.indic || "").trim() + (a.indic ? " " : "") + t.trim()).trim(); const ta = document.getElementById("indic-" + id); if (ta) ta.value = a.indic; guardar("alumnos", a.id, { indic: a.indic }); };
+    rec.onend = () => { if (S.dictando) { S.dictando = false; render(true); } };
+    rec.onerror = () => { S.dictando = false; toast("No se pudo usar el micrófono. Probá con el del teclado."); render(true); };
+    try { rec.start(); toast("Hablá: lo voy escribiendo"); } catch (e) { S.dictando = false; } },
   linkal(id) { const l = linkAlumno(id, true), m = $("#linkalMsg"); if (!l) return "keep"; const ok = () => { if (m) m.textContent = "Copiado: mandáselo por WhatsApp"; }, no = () => { if (m) m.textContent = l; };
     try { navigator.clipboard.writeText(l).then(ok, no); } catch (e) { no(); } return "keep"; },
   armarform(id) { const a = alumno(id), f = formDe(id); if (!a || !f) return;
