@@ -111,7 +111,7 @@ td.carga { min-width: 130px; font-family: var(--mono); font-variant-numeric: tab
 .t-fuerza td:first-child { box-shadow: inset 3px 0 0 var(--p25) }
 .t-estatico td:first-child { box-shadow: inset 3px 0 0 var(--p20) }
 .t-accesorio td:first-child { box-shadow: inset 3px 0 0 var(--line) }
-.ord { display: flex; gap: 0; align-items: center }
+.ord { display: flex; gap: 0; align-items: center; flex: none } .ord .x:disabled { opacity: .25; cursor: default }
 .plates { display: flex; gap: 3px; flex-wrap: wrap; margin-top: 4px }
 .pl { font-family: var(--mono); font-size: 11px; font-weight: 700; padding: 1px 6px; border-radius: 10px }
 .pl-25 { background: var(--p25); color: var(--p25t) } .pl-20 { background: var(--p20); color: #fff } .pl-15 { background: var(--p15); color: var(--p15t) }
@@ -790,7 +790,7 @@ function guardarProg(p) { clearTimeout(timers[p.id]?.t); const h = { pend: true 
     /* sigue "pendiente" hasta que la nube confirma: así una copia vieja que llega en el medio no borra lo último que escribiste */
     Promise.resolve(guardar("programas", p.id, { dias: p.dias, nombre: p.nombre, inicio: p.inicio || "", bloque: p.bloque || "", semanas: p.semanas })).finally(() => setTimeout(() => { if (timers[p.id] === h) h.pend = false; }, 1500)); }, 500); timers[p.id] = h; }
 function aviso(t) { const e = $("#estado"); if (e) { e.textContent = t; e.style.color = "var(--bad)"; } }
-function toast(t) { let el = $("#toast"); if (!el) { el = document.createElement("div"); el.id = "toast"; el.setAttribute("role", "status"); document.body.appendChild(el); } el.textContent = t; el.hidden = false; clearTimeout(el._t); el._t = setTimeout(() => { el.hidden = true; }, 2000); }
+function toast(t, ms) { let el = $("#toast"); if (!el) { el = document.createElement("div"); el.id = "toast"; el.setAttribute("role", "status"); document.body.appendChild(el); } el.textContent = t; el.hidden = false; clearTimeout(el._t); el._t = setTimeout(() => { el.hidden = true; }, ms || 2000); }
 const confirmar = (id, txt, act) => S.borrar === id ? `<span class="small">${txt}</span> <button class="sm danger" data-act="${act}" data-id="${id}">Sí, borrar</button> <button class="sm" data-act="cancel">No</button>` : `<button class="sm" data-act="askdel" data-id="${id}">Borrar</button>`;
 
 /* ——— métricas a partir de los registros ——— */
@@ -1304,7 +1304,7 @@ function aplicarFormAlumno(a, f) {
   return ok;
 }
 function indicHTML(a) {
-  return `<div class="panel stack"><div class="row" style="justify-content:space-between"><h3 style="margin:0">Indicaciones del plan (para Claude)</h3>${window.SpeechRecognition || window.webkitSpeechRecognition ? `<button class="sm" data-act="dictar" data-id="${a.id}">${S.dictando ? "■ Parar" : "🎤 Dictar"}</button>` : ""}</div>
+  return `<div class="panel stack"><div class="row" style="justify-content:space-between"><h3 style="margin:0">Indicaciones del plan (para Claude)</h3><button class="sm" data-act="dictar" data-id="${a.id}">${S.dictando ? "■ Parar" : "🎤 Dictar"}</button></div>
     <textarea id="indic-${a.id}" data-af="indic" rows="6" placeholder="Ej: Primero front lever advanced tuck 5×6 s. Después dominadas 4×6 con el peso de 6 reps de la tabla, +2,5 kg por semana. Fondos 3×8. Martes y viernes handstand. 4 semanas.">${esc(a.indic || "")}</textarea>
     <p class="muted small" style="margin:0">Escribí o dictá cómo querés el plan (también podés usar el micrófono del teclado del celu). Se guarda solo. Después decile a Claude en el chat <b>"armá el plan de ${esc(nombreAl(a))}"</b>: lee el cuestionario, la tabla de RM y estas indicaciones, y te lo deja como borrador para revisar.</p></div>`;
 }
@@ -1559,7 +1559,7 @@ function panoramaHTML(p, a) {
     return `<td class="pcell${z}"><div class="pc">${nucleo}${tercero}</div>${ex.met === "cluster" ? `<div class="pc"><span>pausa entre bloques</span>${inp(k, ex, w, "clp", pl.clp)}<span>s</span></div>` : ""}<div class="pcarga">${c ? esc(c.txt) + (pcv != null ? " · " + Math.round(pcv) + "%" : "") : pcv != null ? Math.round(pcv) + "%" : ""}</div>${rmChip(rmMejor(a, ex, pl), "1RM")}${!seg && !ex.met ? `<div><button class="xs ghost" data-act="setson" data-id="${k}" data-w="${w}" title="Series una por una: rampa o top set + back-off">series</button></div>` : ""}</td>`; };
   const tablas = p.dias.map((d, di) => { const filas = d.ejercicios.map((ex, ei) => [ex, ei]).filter(([ex]) => principal(ex));
     return `<div class="panel stack" style="gap:8px;padding-inline:0"><div class="row" style="padding-inline:14px;justify-content:space-between"><h3 style="margin:0">${esc(d.nombre)}</h3><span>${S.borrar === "dia" + di ? `<span class="small">¿Borrar ${esc(d.nombre)} con todos sus ejercicios?</span> <button class="sm danger" data-act="deldiax" data-id="${di}">Sí, borrar</button> <button class="sm" data-act="cancel">No</button>` : `<button class="sm" data-act="askdel" data-id="dia${di}">Quitar día</button>`}</span></div><div class="tw"><table class="pano xl"><thead><tr><th class="pn">Ejercicio</th>${labels.map((l, i) => `<th>${l}${conDesc(p) && i === N - 1 ? " · desc." : ""}</th>`).join("")}<th class="addsem"><button class="xs" data-act="sumarsem" title="Agregar una semana">+ Semana</button></th></tr></thead><tbody>
-      ${filas.map(([ex, ei]) => `<tr class="t-${ex.tipo}"><td class="pn"><div class="pnh"><span>${esc(ex.nombre)}</span><button class="x" aria-label="Quitar ${esc(ex.nombre)}" title="Quitar ejercicio" data-act="delex" data-id="${di}.${ei}">×</button></div><label class="sobrec metsel"><span class="lbl">Método</span><select data-ex="${di}.${ei}" data-k="met" aria-label="Método de ${esc(ex.nombre)}">${opt(METODOS, ex.met || "")}</select></label>${enSeg(ex) ? "" : sobrecargaSel(`${di}.${ei}`, ex)}${ex.tipo === "fuerza" && rmDe(a, ex.base) != null ? `<div class="rm1" title="RM cargado del alumno">RM actual ${esc(signo(ex.base, rmDe(a, ex.base)))}</div>` : ""}${vidDe(ex) ? ` <a class="vid" href="${esc(vidDe(ex))}" target="_blank" rel="noopener" aria-label="Video">▶</a>` : ""}</td>${labels.map((_, w) => celda(`${di}.${ei}`, ex, w)).join("")}<td></td></tr>`).join("") || `<tr><td class="pn muted small" colspan="${N + 2}">Sin ejercicios todavía.</td></tr>`}</tbody></table></div>
+      ${filas.map(([ex, ei]) => `<tr class="t-${ex.tipo}"><td class="pn"><div class="pnh"><span>${esc(ex.nombre)}</span><span class="ord"><button class="x" aria-label="Subir ${esc(ex.nombre)}" title="Subir" data-act="mover" data-id="${di}.${ei}" data-dir="-1"${ei === 0 ? " disabled" : ""}>↑</button><button class="x" aria-label="Bajar ${esc(ex.nombre)}" title="Bajar" data-act="mover" data-id="${di}.${ei}" data-dir="1"${ei === d.ejercicios.length - 1 ? " disabled" : ""}>↓</button><button class="x" aria-label="Quitar ${esc(ex.nombre)}" title="Quitar ejercicio" data-act="delex" data-id="${di}.${ei}">×</button></span></div><label class="sobrec metsel"><span class="lbl">Método</span><select data-ex="${di}.${ei}" data-k="met" aria-label="Método de ${esc(ex.nombre)}">${opt(METODOS, ex.met || "")}</select></label>${enSeg(ex) ? "" : sobrecargaSel(`${di}.${ei}`, ex)}${ex.tipo === "fuerza" && rmDe(a, ex.base) != null ? `<div class="rm1" title="RM cargado del alumno">RM actual ${esc(signo(ex.base, rmDe(a, ex.base)))}</div>` : ""}${vidDe(ex) ? ` <a class="vid" href="${esc(vidDe(ex))}" target="_blank" rel="noopener" aria-label="Video">▶</a>` : ""}</td>${labels.map((_, w) => celda(`${di}.${ei}`, ex, w)).join("")}<td></td></tr>`).join("") || `<tr><td class="pn muted small" colspan="${N + 2}">Sin ejercicios todavía.</td></tr>`}</tbody></table></div>
       <div class="row addrow" style="padding:4px 14px 2px">${addSelHTML(di)}<button class="sm" data-act="addex" data-id="${di}">+ Ejercicio</button></div></div>`; }).join("");
   /* gráficos: carga planificada por movimiento y segundos de cada estático */
   const fz = [], est = [];
@@ -4208,14 +4208,16 @@ Object.assign(ACT, {
     const ids = S.logs.filter(l => l.id.startsWith(id + "_") && num(l.w) != null && num(l.w) >= hasta).map(l => l.id);
     ids.forEach(x => borrarDoc("logs", x)); S.semConf = null; toast(`Listo: borré ${ids.length}. Ahora ve la semana ${hasta + 1}`); },
   editcuest() { S.editCuest = true; },
-  dictar(id) { const SR = window.SpeechRecognition || window.webkitSpeechRecognition; if (!SR) return "keep";
+  dictar(id) { const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    const alTeclado = msg => { const ta = document.getElementById("indic-" + id); if (ta) { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); } toast(msg, 7000); };
+    if (!SR) { alTeclado("Este navegador no deja dictar desde la app. Tocá el 🎤 de tu teclado y hablá: se escribe solo y se guarda."); return "keep"; }
     if (S.dictando) { try { S.rec?.stop(); } catch (e) {} S.dictando = false; return; }
     const a = alumno(id), rec = new SR(); rec.lang = "es-AR"; rec.continuous = true; rec.interimResults = false; S.rec = rec; S.dictando = true;
     rec.onresult = ev => { let t = ""; for (let i = ev.resultIndex; i < ev.results.length; i++) if (ev.results[i].isFinal) t += ev.results[i][0].transcript; if (!t || !a) return;
       a.indic = ((a.indic || "").trim() + (a.indic ? " " : "") + t.trim()).trim(); const ta = document.getElementById("indic-" + id); if (ta) ta.value = a.indic; guardar("alumnos", a.id, { indic: a.indic }); };
     rec.onend = () => { if (S.dictando) { S.dictando = false; render(true); } };
-    rec.onerror = () => { S.dictando = false; toast("No se pudo usar el micrófono. Probá con el del teclado."); render(true); };
-    try { rec.start(); toast("Hablá: lo voy escribiendo"); } catch (e) { S.dictando = false; } },
+    rec.onerror = ev => { S.dictando = false; render(true); alTeclado(ev && (ev.error === "not-allowed" || ev.error === "service-not-allowed") ? "El navegador no dio permiso al micrófono. Permitilo en los ajustes del sitio, o tocá el 🎤 de tu teclado y hablá." : ev && ev.error === "no-speech" ? "No te escuché. Tocá 🎤 Dictar de nuevo, o usá el 🎤 de tu teclado." : "No se pudo dictar acá. Tocá el 🎤 de tu teclado y hablá: se escribe solo."); };
+    try { rec.start(); toast("Hablá: lo voy escribiendo"); } catch (e) { S.dictando = false; alTeclado("No se pudo dictar acá. Tocá el 🎤 de tu teclado y hablá: se escribe solo."); } },
   linkal(id) { const l = linkAlumno(id, true), m = $("#linkalMsg"); if (!l) return "keep"; const ok = () => { if (m) m.textContent = "Copiado: mandáselo por WhatsApp"; }, no = () => { if (m) m.textContent = l; };
     try { navigator.clipboard.writeText(l).then(ok, no); } catch (e) { no(); } return "keep"; },
   armarform(id) { const a = alumno(id), f = formDe(id); if (!a || !f) return;
