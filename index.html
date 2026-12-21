@@ -2178,7 +2178,9 @@ function cliSesionHTML(p, a, d, w, done) {
       <div class="cli-sets"><div class="cli-row cli-hd ${rmOk ? "" : "norm"}">${hd.map(x => `<span>${x}</span>`).join("")}</div>${filas}</div></div>`;
   }).join("");
   return `<form class="cliform day" data-prog="${p.id}" data-w="${w}" data-dia="${d.id}" data-key="${key}">
-    <div class="dayh"><h3>${esc(d.nombre)}</h3>${prev?.omitido ? `<span class="chip warn">No la hiciste</span>` : done ? `<span class="chip ok">Registrada</span>` : ""}<span style="flex:1"></span>${done ? (prev?.omitido ? `<button type="button" class="sm ghost" data-act="clinoomit" data-id="${esc(p.id)}|${w}|${esc(d.id)}">Deshacer</button>` : "") : `<button type="button" class="sm ghost" data-act="cliomitir" data-id="${esc(p.id)}|${w}|${esc(d.id)}">No lo hice</button>`}</div>
+    <div class="dayh"><h3>${esc(d.nombre)}</h3>${prev?.omitido ? `<span class="chip warn">No la hiciste</span>` : done ? `<span class="chip ok">Registrada</span>` : ""}<span style="flex:1"></span>${done ? (prev?.omitido ? `<button type="button" class="sm ghost" data-act="clinoomit" data-id="${esc(p.id)}|${w}|${esc(d.id)}">Deshacer</button>`
+      : S.cliDesm === `${p.id}_${w}_${d.id}` ? `<span class="small">¿Desmarcar? Se borra lo que guardaste de este día.</span><button type="button" class="sm danger" data-act="clinoomit" data-id="${esc(p.id)}|${w}|${esc(d.id)}">Sí, desmarcar</button><button type="button" class="sm ghost" data-act="clidesmno">No</button>`
+      : `<button type="button" class="sm ghost" data-act="clidesm" data-id="${esc(p.id)}_${w}_${esc(d.id)}">Desmarcar</button>`) : `<button type="button" class="sm ghost" data-act="cliomitir" data-id="${esc(p.id)}|${w}|${esc(d.id)}">No lo hice</button>`}</div>
     <p class="muted small" style="padding:10px 14px 0">Ya viene cargado lo planificado. <b>Cambiá solo lo que hiciste distinto</b> (por ejemplo, si usaste otro peso o hiciste otras reps) y <b>borrá las series que no hiciste</b>. Tocá <b>✓</b> al terminar cada serie para arrancar el descanso. <b>RIR</b>: cuántas reps más te quedaban (0 = fallo).</p>
     ${bloques}
     <div class="ex"><div class="fields"><div class="field"><label class="lbl">Fecha</label><input name="fecha" type="date" value="${esc(G("fecha", prev?.fecha || hoyISO()))}"></div>
@@ -3948,8 +3950,11 @@ Object.assign(ACT, {
     const i = S.logs.findIndex(l => l.id === id); if (i >= 0) S.logs[i] = { id, ...clon(doc) }; else S.logs.push({ id, ...clon(doc) });
     S.db.collection("logs").doc(id).set(doc).catch(() => toast("No se pudo guardar. Probá de nuevo."));
     const sig = semanaDe(p); toast(sig > w ? `Semana ${w + 1} completa: ya tenés la semana ${sig + 1}` : "Marcado como no hecho"); },
-  clinoomit(k) { const [pid, ws, did] = k.split("|"), id = `${pid}_${ws}_${did}`; if (!S.db) return "keep";
-    S.logs = S.logs.filter(l => l.id !== id); S.db.collection("logs").doc(id).delete().catch(() => toast("No se pudo deshacer.")); },
+  clidesm(id) { S.cliDesm = id; },
+  clidesmno() { S.cliDesm = null; },
+  clinoomit(k) { const [pid, ws, did] = k.split("|"), id = `${pid}_${ws}_${did}`; if (!S.db) return "keep"; S.cliDesm = null;
+    const antes = S.logs.find(l => l.id === id); S.logs = S.logs.filter(l => l.id !== id); try { localStorage.removeItem(`cli_${pid}_${ws}_${did}`); } catch (e) {}
+    S.db.collection("logs").doc(id).delete().then(() => toast("Listo, el día quedó sin completar. Podés volver a guardarlo cuando quieras.")).catch(() => { if (antes) S.logs.push(antes); toast("No se pudo desmarcar. Revisá la conexión."); render(true); }); },
   clihecho(k, b) { const f = b.closest(".cliform"); if (!f) return "keep"; const [exId, i] = k.split("|"), el = n => f.elements[`s|${exId}|${i}|${n}`];
     const put = (n, v) => { const x = el(n); if (x && v !== "" && v != null) x.value = v; };
     if (el("seg")) put("seg", b.dataset.r); else { put("reps", b.dataset.r); put("kg", b.dataset.kg); put("rir", b.dataset.rir === "" ? "" : String(Math.min(5, Math.round(+b.dataset.rir)))); }
