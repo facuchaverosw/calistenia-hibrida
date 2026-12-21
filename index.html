@@ -14,7 +14,8 @@ th.addsem { white-space: nowrap; }
 .q-sec .chk.q-op { display: flex; gap: 10px; align-items: flex-start; justify-content: flex-start; text-align: left; line-height: 1.35; width: 100%; }
 .q-sec .chk.q-op input { width: 18px; min-width: 18px; height: 18px; flex: none; margin: 2px 0 0; padding: 0; }
 .q-sk { display: flex; flex-direction: column; gap: 4px; } .q-sk select { flex: 1; min-width: 0; }
-.q-rm input { width: 72px; min-width: 0; flex: 0 1 72px; } .q-rm input[name^="rm_"] { flex-basis: 80px; width: 80px; }
+.q-rm { display: flex; flex-direction: column; gap: 6px; padding-bottom: 10px; border-bottom: 1px solid var(--line); } .q-rm input { width: 70px; min-width: 0; flex: 0 1 70px; }
+.rm-opts { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 6px 14px; } .rm-o { display: flex; flex-direction: column; gap: 4px; } .rm-or { color: var(--muted); font-size: 12px; padding-bottom: 10px; }
 .rm-tab th, .rm-tab td { text-align: center; white-space: nowrap; } .rm-tab td:first-child, .rm-tab th:first-child { text-align: left; white-space: normal; min-width: 120px; }
 .q-tab th { text-align: left; white-space: nowrap; color: var(--muted); font-weight: 600; width: 1%; padding-right: 14px; vertical-align: top; } .q-tab td { white-space: normal; }
 </style>
@@ -1178,12 +1179,13 @@ function cuestHTML(f) {
     ${sec("¿Qué skills querés lograr?", `<div class="q-grid">${checks("skills", skillsOps)}</div>
       <div class="stack" style="gap:10px">${Object.entries(SKILLS).map(([k, d]) => `<div class="q-sk"><span class="lbl">${d.nombre}</span><div class="row" style="gap:8px;flex-wrap:nowrap"><select name="sk_${k}" aria-label="${d.nombre}: etapa">${opt([["", "No lo trabajé"]].concat(d.niveles.map(x => [x, x])), f["sk_" + k] || "")}</select><input name="seg_${k}" inputmode="numeric" placeholder="seg" aria-label="${d.nombre}: segundos que aguantás" value="${v("seg_" + k)}" style="max-width:80px"><span class="muted small">seg</span></div></div>`).join("")}</div>`, "Marcá las que querés. En cada estático elegí la etapa en la que estás y cuántos segundos aguantás más o menos en esa etapa.")}
     ${sec("Tu nivel", radios("nivel", NIV_AL))}
-    ${sec("Tus máximos (RM)", `<div class="stack" style="gap:12px">${RM_AL.map(([k, t]) => `<div class="q-rm"><span class="lbl">${t.split(" (")[0]}${LASTRE_RM.has(k) ? " · lastre" : ""}</span><div class="row" style="gap:6px;flex-wrap:nowrap;align-items:center">
-        <input name="rm_${k}" inputmode="decimal" placeholder="1RM" aria-label="${t}: 1RM en kg" value="${v("rm_" + k)}"><span class="muted small">kg</span><span class="muted small" style="padding:0 4px">o</span>
-        <input name="rmr_${k}" inputmode="numeric" placeholder="reps" aria-label="${t}: repeticiones" value="${v("rmr_" + k)}"><span class="muted small">×</span><input name="rmk_${k}" inputmode="decimal" placeholder="kg" aria-label="${t}: kilos de esa serie" value="${v("rmk_" + k)}"><span class="muted small">kg</span></div></div>`).join("")}</div>
+    ${sec("Tus máximos (RM)", `<div class="stack" style="gap:12px">${RM_AL.map(([k, t]) => `<div class="q-rm"><b>${t.split(" (")[0]}</b>${LASTRE_RM.has(k) ? `<span class="muted small"> (solo el lastre que te colgás)</span>` : ""}
+        <div class="rm-opts"><label class="rm-o"><span class="lbl">Tu máximo a 1 repetición</span><span class="row" style="gap:6px;flex-wrap:nowrap"><input name="rm_${k}" inputmode="decimal" placeholder="${LASTRE_RM.has(k) ? "30" : "100"}" value="${v("rm_" + k)}"><span class="muted small">kg</span></span></label>
+        <span class="rm-or">o, si no lo sabés</span>
+        <label class="rm-o"><span class="lbl">Una serie pesada que hiciste</span><span class="row" style="gap:6px;flex-wrap:nowrap"><input name="rmr_${k}" inputmode="numeric" placeholder="6" aria-label="${t}: repeticiones" value="${v("rmr_" + k)}"><span class="muted small">reps con</span><input name="rmk_${k}" inputmode="decimal" placeholder="${LASTRE_RM.has(k) ? "15" : "80"}" aria-label="${t}: kilos de esa serie" value="${v("rmk_" + k)}"><span class="muted small">kg</span></span></label></div></div>`).join("")}</div>
       <div class="fields">
       <div class="field"><label class="lbl">Dominadas seguidas (máximo)</label><input name="max_dom" inputmode="numeric" value="${v("max_dom")}"></div>
-      <div class="field"><label class="lbl">Fondos seguidos (máximo)</label><input name="max_fon" inputmode="numeric" value="${v("max_fon")}"></div></div>`, "Si sabés tu máximo para 1 repetición, ponelo en 1RM. Si no, poné una serie pesada que hayas hecho: cuántas repeticiones y con cuánto peso (ej: 6 × 15 kg). En dominadas, fondos y muscle up va solo el lastre que te colgás.")}
+      <div class="field"><label class="lbl">Fondos seguidos (máximo)</label><input name="max_fon" inputmode="numeric" value="${v("max_fon")}"></div></div>`, "Completá UNA de las dos opciones en cada ejercicio. Si sabés cuánto levantás a 1 repetición, ponelo en "Tu máximo a 1 repetición". Si no, completá "Una serie pesada que hiciste": por ejemplo 6 reps con 15 kg. Dejá vacío lo que no hagas.")}
     ${sec("Tu tiempo", `<span class="lbl">Días que podés entrenar</span><div class="q-grid">${checks("dias", DIAS_SEM)}</div>
       <div class="field"><label class="lbl">Tiempo por entrenamiento</label><select name="minutos">${opt([["45", "45 minutos"], ["60", "1 hora"], ["90", "1 hora y media"], ["120", "2 horas"]], f.minutos || "60")}</select></div>`)}
     ${sec("¿Con qué elementos contás?", `<div class="q-grid">${checks("elementos", ELEM_AL)}</div>`)}
@@ -1310,15 +1312,14 @@ function cuestCoachHTML(a) {
   const f = formDe(a.id);
   if (!f) return `${Object.keys(rmsAlumno(a, null)).length ? `<div class="panel stack"><h3 style="margin:0">Tabla de RM</h3>${tablaRMHTML(rmsAlumno(a, null), num(a.peso))}</div>` : ""}${indicHTML(a)}<div class="panel stack"><h3 style="margin:0">Todavía no completó el cuestionario</h3><p class="muted small" style="margin:0">Cuando le mandes su link y lo abra sin programa cargado, le aparece el cuestionario. Apenas lo manda, lo ves acá y armás el borrador con un toque.</p><div class="row"><button data-act="linkal" data-id="${a.id}">Copiar link del alumno</button><span class="muted small" id="linkalMsg"></span></div></div>`;
   const bor = S.programas.filter(p => p.alumno === a.id && p.borrador);
-  return `<div class="stack"><div class="panel stack"><div class="row" style="justify-content:space-between"><h3 style="margin:0">Respuestas del cuestionario</h3><span class="muted small">${f.enviado ? "Enviado el " + fechaTxt(String(f.enviado).slice(0, 10)) : ""}</span></div>${cuestResumenHTML(f)}</div>
+  return `<div class="stack">${indicHTML(a)}<div class="panel stack"><div class="row" style="justify-content:space-between"><h3 style="margin:0">Respuestas del cuestionario</h3><span class="muted small">${f.enviado ? "Enviado el " + fechaTxt(String(f.enviado).slice(0, 10)) : ""}</span></div>${cuestResumenHTML(f)}</div>
     <div class="panel stack"><h3 style="margin:0">Tabla de RM</h3>${tablaRMHTML(rmsAlumno(a, f), num(f.peso) || num(a.peso))}</div>
-    ${indicHTML(a)}
     <div class="panel stack"><h3 style="margin:0">Armado automático rápido</h3><p class="small" style="margin:0">Arma un <b>borrador</b> de 4 semanas con la estructura de tus planillas (calentamiento, estático, dinámico, básicos en pirámide con +2,5 kg por semana, core y accesorios; días de handstand y tren inferior según lo que eligió) y la <b>alimentación</b> con sus comidas y sin lo que no come. También pasa peso, altura, RM y skills a la ficha. <b>El alumno no ve nada hasta que lo actives.</b></p>
       <div class="row"><button class="pri" data-act="armarform" data-id="${a.id}">${bor.length ? "Armar otro borrador" : "Armar borrador"}</button>${bor.map(p => `<button data-act="abrirprog" data-id="${p.id}">Ver borrador: ${esc(p.nombre)}</button>`).join("")}</div></div></div>`;
 }
 function perfilHTML(a) {
   const edad = a.nacimiento ? Math.floor(diasDesde(a.nacimiento) / 365.25) : null;
-  const tabs = [["ficha", "Ficha"], ["marcas", "Marcas"], ["habilidades", "Habilidades"], ["historial", "Historial"], ["progreso", "Progreso"], ["programas", "Programas"], ["nutri", "Alimentación"], ["cuest", "Cuestionario"]];
+  const tabs = [["ficha", "Ficha"], ["marcas", "Marcas"], ["habilidades", "Habilidades"], ["historial", "Historial"], ["progreso", "Progreso"], ["programas", "Programas"], ["nutri", "Alimentación"], ["cuest", "Indicaciones y cuestionario"]];
   const rmTxt = Object.entries(MOVS).filter(([k]) => rmDe(a, k) != null).map(([k, t]) => `${t} ${esLibre(k) ? "" : "+"}${fmt(rmDe(a, k))}`).join(" · ");
   const body = { ficha: fichaHTML, marcas: marcasHTML, habilidades: habilidadesHTML, historial: historialHTML, progreso: progresoHTML, programas: programasHTML, nutri: nutriHTML, cuest: cuestCoachHTML }[S.alTab] || fichaHTML;
   return `<div class="stack">
@@ -1328,7 +1329,7 @@ function perfilHTML(a) {
       <p class="muted small">${[edad != null ? edad + " años" : "", a.altura ? fmt(num(a.altura)) + " cm" : "", a.peso ? fmt(num(a.peso)) + " kg" : "", a.objetivo ? "Objetivo: " + esc(a.objetivo) : ""].filter(Boolean).join(" · ") || "Completá la ficha"}</p>
       ${rmTxt ? `<p class="mono small">${esc(rmTxt)} kg</p>` : ""}
     </div>
-    <div class="tabs">${tabs.map(([k, t]) => `<button data-act="altab" data-id="${k}" ${S.alTab === k ? 'aria-current="true"' : ""}>${t}</button>`).join("")}</div>
+    <div class="tabs" style="flex-wrap:wrap;overflow:visible">${tabs.map(([k, t]) => `<button data-act="altab" data-id="${k}" ${S.alTab === k ? 'aria-current="true"' : ""}>${t}</button>`).join("")}</div>
     ${body(a)}
   </div>`;
 }
