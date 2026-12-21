@@ -1191,7 +1191,7 @@ function cuestResumenHTML(f) {
 /* ——— generador con la estructura de las planillas ——— */
 function generarDesdeForm(al, f) {
   const N = 4, el = new Set(f.elementos || []), gym = el.has("gimnasio"), lastre = el.has("lastre") || gym, anillas = el.has("anillas");
-  const nivel = f.nivel || "intermedio", obj = f.objetivo || "hibrido", sk = new Set(f.skills || []), les = (f.lesiones || "").toLowerCase();
+  const nivel = f.nivel || "intermedio", obj = f.objetivo || "hibrido", sk = new Set((f.skills || []).concat(Object.keys(SKILLS).filter(k => f["sk_" + k] || num(f["seg_" + k]) != null))), les = (f.lesiones || "").toLowerCase();
   const evita = { hombro: /hombro|manguito|supraespinoso/.test(les), rodilla: /rodilla|menisco|ligamento|rotul/.test(les), lumbar: /lumbar|espalda baja|hernia|columna/.test(les), muneca: /muñeca|muneca/.test(les), codo: /codo|epicondil/.test(les) };
   const minutos = +(f.minutos || 60), tope = minutos <= 45 ? 5 : minutos <= 60 ? 6 : minutos <= 90 ? 8 : 9;
   const red = x => Math.round(x / 1.25) * 1.25, semanas = (fn) => Array.from({ length: N }, (_, w) => fn(w));
@@ -1245,7 +1245,7 @@ function generarDesdeForm(al, f) {
   /* principiante: full body + handstand (como en las planillas de principiantes) */
   const prin = nivel === "principiante" || (!rmDe(al, "dominada") && num(f.max_dom) != null && num(f.max_dom) < 5);
   const domPr = () => num(f.max_dom) >= 3 ? A("Dominada prona", 4, "max", "3 min", "fuerza") : A(el.has("bandas") ? "Dominada con banda" : "Dominadas negativas", 4, el.has("bandas") ? "6 a 8" : "3 a 5", "3 min", "fuerza", { nota: el.has("bandas") ? "" : "Bajada de 5 segundos" });
-  const fb = (n) => [`Full body ${n}`, [cal(), n === 1 ? domPr() : A(num(f.max_dom) >= 3 ? "Dominada supina" : "Remo australiano", 4, num(f.max_dom) >= 3 ? "max" : "8 a 10", "3 min", "fuerza"), n === 1 ? (evita.hombro ? A("Flexiones de brazos", 4, "max", "2 a 3 min", "fuerza") : A(num(f.max_fon) >= 5 ? "Fondos" : "Fondos con banda o en banco", 4, "3 a 5", "3 min", "fuerza")) : (evita.hombro ? null : A("Pike push ups", 4, "max", "2 a 3 min", "fuerza")),
+  const fb = (n) => [`Full body ${n}`, [cal(), ...skillsDia(n - 1).slice(0, 1), n === 1 ? domPr() : A(num(f.max_dom) >= 3 ? "Dominada supina" : "Remo australiano", 4, num(f.max_dom) >= 3 ? "max" : "8 a 10", "3 min", "fuerza"), n === 1 ? (evita.hombro ? A("Flexiones de brazos", 4, "max", "2 a 3 min", "fuerza") : A(num(f.max_fon) >= 5 ? "Fondos" : "Fondos con banda o en banco", 4, "3 a 5", "3 min", "fuerza")) : (evita.hombro ? null : A("Pike push ups", 4, "max", "2 a 3 min", "fuerza")),
     gym ? F("sentadilla", "Back squat", "volumen") : A("Sentadilla búlgara", 4, "8 a 10", "2 a 3 min", "fuerza"), evita.lumbar ? null : gym ? F("pesomuerto", "Peso muerto convencional", "volumen") : A("Puente de glúteo a una pierna", 3, "10 a 12", "2 min", "hipertrofia"), lat() || A("Hollow body", 3, "", "1 min", "accesorios", { seg: 20 }), n === 1 ? A("Rueda abdominal", 3, "max") : H("L-sit en barra o paralelas", 3, 10, "1 min", "accesorios")]];
   /* reparto según días disponibles (nombres con el día de la semana) */
   const diasSel = (f.dias || []).filter(d => DIAS_SEM.some(x => x[0] === d)), n = Math.min(6, Math.max(2, diasSel.length || 4));
@@ -1258,7 +1258,7 @@ function generarDesdeForm(al, f) {
   const nomDia = i => diasSel[i] ? DIAS_SEM.find(x => x[0] === diasSel[i])[1] + " · " : `Día ${i + 1} · `;
   const rango = (e, i, arr) => e.sec === "calentamiento" ? 0 : e.tipo === "fuerza" ? 1 : e.tipo === "estatico" || (e.sec === "tecnica" && arr.findIndex(x => x.sec === "tecnica") === i) ? 2 : e.sec === "hipertrofia" || e.sec === "movilidad" ? 3 : e.sec === "tecnica" ? 4 : 5;
   const recortar = e => { if (e.length <= tope) return e; const keep = new Set(e.map((x, i) => [x, rango(x, i, e), i]).sort((p1, p2) => p1[1] - p2[1] || p1[2] - p2[2]).slice(0, tope).map(x => x[0])); return e.filter(x => keep.has(x)); };
-  const dias = tipos.map(([nombre, exs], i) => ({ id: uid(), nombre: nomDia(i) + nombre, ejercicios: recortar(exs.filter(Boolean)) }));
+  const dias = tipos.map(([nombre, exs], i) => ({ id: uid(), nombre: nomDia(i) + nombre, ejercicios: nombre.startsWith("Handstand") ? exs.filter(Boolean) : recortar(exs.filter(Boolean)) }));
   const notas = [f.lesiones && `Lesiones: ${f.lesiones} — revisar ejercicios`, f.otras && `Otras actividades: ${f.otras}`, (f.cardio_si || []).filter(x => x !== "ninguno").length && `Cardio que le gusta: ${(f.cardio_si || []).filter(x => x !== "ninguno").map(k => CARDIO_AL.find(x => x[0] === k)?.[1]).join(", ")}`].filter(Boolean).join(" · ");
   return { alumno: al.id, nombre: "Plan inicial (desde el cuestionario)", bloque: obj === "masa" ? "hipertrofia" : "fuerza_base", estilo: "lineal", inicio: proxLunes(), semanas: N, desc: false, borrador: true, origen: "cuestionario", notas, dias, creado: new Date().toISOString() };
 }
