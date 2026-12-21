@@ -13,6 +13,7 @@ th.addsem { white-space: nowrap; }
 .q-sec .q-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px 12px; }
 .q-sec .chk.q-op { display: flex; gap: 10px; align-items: flex-start; justify-content: flex-start; text-align: left; line-height: 1.35; width: 100%; }
 .q-sec .chk.q-op input { width: 18px; min-width: 18px; height: 18px; flex: none; margin: 2px 0 0; padding: 0; }
+.q-sk { display: flex; flex-direction: column; gap: 4px; } .q-sk select { flex: 1; min-width: 0; }
 .q-tab th { text-align: left; white-space: nowrap; color: var(--muted); font-weight: 600; width: 1%; padding-right: 14px; vertical-align: top; } .q-tab td { white-space: normal; }
 </style>
 <title>Calistenia Híbrida</title></head><body>
@@ -1152,7 +1153,7 @@ function cuestHTML(f) {
       <div class="field"><label class="lbl">Peso (kg)</label><input name="peso" inputmode="decimal" value="${v("peso")}"></div></div>`)}
     ${sec("¿Cuál es tu objetivo principal?", radios("objetivo", OBJ_AL))}
     ${sec("¿Qué skills querés lograr?", `<div class="q-grid">${checks("skills", skillsOps)}</div>
-      <div class="fields">${Object.entries(SKILLS).map(([k, d]) => `<div class="field"><label class="lbl">${d.nombre}: ¿dónde estás?</label><select name="sk_${k}">${opt([["", "No lo trabajé"]].concat(d.niveles.map(x => [x, x])), f["sk_" + k] || "")}</select></div>`).join("")}</div>`, "Marcá las que querés y decinos en qué etapa estás.")}
+      <div class="stack" style="gap:10px">${Object.entries(SKILLS).map(([k, d]) => `<div class="q-sk"><span class="lbl">${d.nombre}</span><div class="row" style="gap:8px;flex-wrap:nowrap"><select name="sk_${k}" aria-label="${d.nombre}: etapa">${opt([["", "No lo trabajé"]].concat(d.niveles.map(x => [x, x])), f["sk_" + k] || "")}</select><input name="seg_${k}" inputmode="numeric" placeholder="seg" aria-label="${d.nombre}: segundos que aguantás" value="${v("seg_" + k)}" style="max-width:80px"><span class="muted small">seg</span></div></div>`).join("")}</div>`, "Marcá las que querés. En cada estático elegí la etapa en la que estás y cuántos segundos aguantás más o menos en esa etapa.")}
     ${sec("Tu nivel", radios("nivel", NIV_AL))}
     ${sec("Tus máximos (RM)", `<div class="fields">${RM_AL.map(([k, t]) => `<div class="field"><label class="lbl">${t}</label><input name="rm_${k}" inputmode="decimal" value="${v("rm_" + k)}"></div>`).join("")}
       <div class="field"><label class="lbl">Dominadas seguidas (máximo)</label><input name="max_dom" inputmode="numeric" value="${v("max_dom")}"></div>
@@ -1180,7 +1181,7 @@ function leerCuest(form) {
 function cuestResumenHTML(f) {
   const t = (ops, k) => (ops.find(x => x[0] === k) || [, k || "—"])[1], lst = (ops, arr) => (arr || []).map(k => t(ops, k)).join(", ") || "—";
   const filas = [["Objetivo", t(OBJ_AL, f.objetivo)], ["Nivel", t(NIV_AL, f.nivel).split(":")[0]], ["Datos", [f.sexo === "f" ? "Mujer" : "Hombre", f.edad && f.edad + " años", f.altura && f.altura + " cm", f.peso && f.peso + " kg"].filter(Boolean).join(" · ")],
-    ["Skills", lst(Object.entries(SKILLS).map(([k, d]) => [k, d.nombre]).concat([["mu", "Muscle up"], ["hspu", "Flexiones en vertical"]]), f.skills) + (Object.keys(SKILLS).some(k => f["sk_" + k]) ? " · " + Object.keys(SKILLS).filter(k => f["sk_" + k]).map(k => `${SKILLS[k].nombre}: ${f["sk_" + k]}`).join(", ") : "")],
+    ["Skills", lst(Object.entries(SKILLS).map(([k, d]) => [k, d.nombre]).concat([["mu", "Muscle up"], ["hspu", "Flexiones en vertical"]]), f.skills) + (Object.keys(SKILLS).some(k => f["sk_" + k]) ? " · " + Object.keys(SKILLS).filter(k => f["sk_" + k]).map(k => `${SKILLS[k].nombre}: ${f["sk_" + k]}${f["seg_" + k] ? ` (${f["seg_" + k]} s)` : ""}`).join(", ") : "")],
     ["RM", RM_AL.filter(([k]) => f["rm_" + k]).map(([k, x]) => `${x.split(" (")[0]} ${f["rm_" + k]} kg`).join(" · ") || "—"], ["Máximos", [f.max_dom && f.max_dom + " dominadas", f.max_fon && f.max_fon + " fondos"].filter(Boolean).join(" · ") || "—"],
     ["Días", lst(DIAS_SEM, f.dias) + ` · ${f.minutos || 60} min`], ["Elementos", lst(ELEM_AL, f.elementos)], ["Lesiones", f.lesiones || "—"], ["Otras actividades", f.otras || "—"],
     ["Cardio", `le gusta: ${lst(CARDIO_AL, f.cardio_si)} · no le gusta: ${lst(CARDIO_AL, f.cardio_no)}`], ["Alimentación", `${f.comidas || 4} comidas · ${({ deficit: "déficit", mant: "mantenimiento", superavit: "superávit" })[f.nutri_obj] || "—"} · ${t(TRABAJO_AL, f.trabajo)}`],
@@ -1213,14 +1214,17 @@ function generarDesdeForm(al, f) {
   };
   const cal = () => A("Calentamiento 1", 3, 10, "1 min", "calentamiento");
   const nivSk = k => { const n = f["sk_" + k]; return n ? Math.max(0, SKILLS[k].niveles.indexOf(n)) : -1; };
-  const estat = k => { const d = SKILLS[k], lv = Math.max(0, nivSk(k)); return { id: uid(), tipo: "estatico", sec: "tecnica", skill: k, nombre: `${d.nombre} ${d.niveles[lv].toLowerCase()}`, plan: semanas(w => ({ s: 4, seg: 5 + w, desc: "3 a 5 min", nota: w === 0 ? "Mantené la posición perfecta; cortá la serie cuando se rompe la técnica." : "" })), nota: "" }; };
+  const segSk = k => num(f["seg_" + k]), listo = k => segSk(k) != null && segSk(k) >= (k === "hs" ? 30 : 12);
+  /* hold de trabajo: ~70% de lo que aguanta, +1 s por semana sin pasar su máximo + 2 */
+  const holdSeg = (k, w) => { const m = segSk(k); if (m == null) return 5 + w; return Math.max(3, Math.min(m + 2, Math.round(m * 0.7) + w)); };
+  const estat = k => { const d = SKILLS[k], lv = Math.max(0, nivSk(k)), m = segSk(k); return { id: uid(), tipo: "estatico", sec: "tecnica", skill: k, nombre: `${d.nombre} ${d.niveles[lv].toLowerCase()}`, plan: semanas(w => ({ s: m != null && m < 6 ? 5 : 4, seg: holdSeg(k, w), desc: "3 a 5 min", nota: w === 0 ? `Mantené la posición perfecta; cortá la serie cuando se rompe la técnica.${m != null ? ` Hoy aguantás ~${m} s.` : ""}` : "" })), nota: listo(k) ? "Ya aguanta bastante en esta etapa: sumá intentos de la siguiente." : "" }; };
   const negat = k => { const d = SKILLS[k], lv = Math.max(0, nivSk(k)), sig = d.niveles[Math.min(lv + 1, d.niveles.length - 1)]; return A(`Negativa ${d.nombre.toLowerCase()} ${sig.toLowerCase()}`, 3, 1, "3 a 5 min", "tecnica", { nota: "Bajada lenta y aguantá 3'' en la posición" }); };
   const dinamico = () => (sk.has("hspu") || sk.has("hs")) && !evita.hombro && !evita.muneca ? A(nivel === "avanzado" ? "Handstand push ups libres" : "Handstand push ups panza pared", nivel === "avanzado" ? 5 : 4, nivel === "avanzado" ? 1 : 4, "3 a 5 min", "tecnica")
     : sk.has("mu") ? A(nivel === "avanzado" ? "Muscle up" : "Muscle up con banda", 4, nivel === "avanzado" ? 2 : 3, "3 a 5 min", "tecnica") : null;
   const muVol = () => sk.has("mu") ? A(nivel === "avanzado" ? "Muscle up" : "Muscle up con banda", 3, 3, "10' EMOM", "tecnica", { nota: "3 repeticiones cada minuto durante 10 minutos" }) : null;
   const core = () => nivel === "avanzado" ? A("Dragon flag en full", 3, "max", "1 min") : A("Rueda abdominal", 3, "max", "1 min");
   const skHold = ["fl", "pl", "bl", "hf"].filter(k => sk.has(k));
-  const skillsDia = (i) => { const k = skHold[i % Math.max(1, skHold.length)]; return skHold.length ? [estat(k), i > 0 && nivSk(k) >= 1 ? negat(k) : null] : []; };
+  const skillsDia = (i) => { const k = skHold[i % Math.max(1, skHold.length)]; return skHold.length ? [estat(k), (i > 0 && nivSk(k) >= 1) || listo(k) ? negat(k) : null] : []; };
   const prog = obj === "masa" ? "medio" : "pesado";
   const domP = lastre ? F("dominada", "Dominadas pronas", prog) : F("dominada", "Dominadas pronas", prog);
   const tri = () => gym ? A("Tríceps con soga", 3, "12 a 15", "1 min", "accesorios", { nota: "Al menos RIR 1" }) : A("Extensiones de tríceps en barra o banda", 3, "12 a 15", "1 min", "accesorios", { nota: "Al menos RIR 1" });
@@ -1232,8 +1236,8 @@ function generarDesdeForm(al, f) {
   const supA = () => ["Superior A · intensidad alta", [cal(), ...skillsDia(0), dinamico(), domP, F("dominada", "Dominadas supinas", "medio"), fondos("medio"), core(), tri(), obj === "masa" ? lat() : null]];
   const supB = () => ["Superior B", [cal(), ...skillsDia(1), muVol(), F("dominada", "Dominada supina", prog), fondos(prog), press(), A("Dominada prona", 3, "6 a 8", "3 a 5 min", "hipertrofia"), core(), bic()]];
   const supC = () => ["Superior C · intensidad media", [cal(), dinamico(), F("dominada", "Dominadas supinas", "volumen"), fondos("volumen"), gym ? A("Remo gironda", 2, "10 a 12", "1 min", "hipertrofia") : A("Remo australiano", 3, "10 a 12", "1 min", "hipertrofia"), lat(), A("Rueda abdominal", 3, "max", "1 min")]];
-  const hand = (n = 1) => [`Handstand y movilidad${n > 1 ? " " + n : ""}`, [A("Técnica 1", 3, 10, "1 min", "calentamiento"), A("Decúbito ventral técnica", 4, 10), (el.has("pared") || true) && H("Vertical cajón", 4, 20), A("Latri stretch", 3, 40, "1 min", "movilidad"),
-    H(nivSk("hs") >= 1 ? "Vertical panza pared" : "Vertical espalda pared", 3, 20), A("Cadera abducción", 3, 10, "1 min", "movilidad"), nivSk("hs") >= 2 ? A("Heel pulls", 3, 10) : null, evita.rodilla ? null : A("Cossack squat", 3, 10, "1 min", "movilidad"),
+  const hand = (n = 1) => [`Handstand y movilidad${n > 1 ? " " + n : ""}`, [A("Técnica 1", 3, 10, "1 min", "calentamiento"), A("Decúbito ventral técnica", 4, 10), H("Vertical cajón", 4, Math.max(15, Math.min(40, segSk("hs") ?? 20))), A("Latri stretch", 3, 40, "1 min", "movilidad"),
+    H(nivSk("hs") >= 1 ? "Vertical panza pared" : "Vertical espalda pared", 3, segSk("hs") != null ? holdSeg("hs", 0) : 20), A("Cadera abducción", 3, 10, "1 min", "movilidad"), nivSk("hs") >= 2 ? A("Heel pulls", 3, 10) : null, evita.rodilla ? null : A("Cossack squat", 3, 10, "1 min", "movilidad"),
     evita.lumbar ? null : A("Jefferson curl", 3, 10, "1 min", "movilidad", { nota: "Con poco peso, bajada lenta" }), nivSk("hs") >= 2 ? A("Intentos de handstand libre", 3, "max", "1 min", "tecnica") : null]];
   const inf = (b = false) => [`Tren inferior${b ? " B" : ""}`, gym ? [cal(), evita.rodilla ? null : F("sentadilla", "Back squat", b ? "medio" : "pesado"), evita.rodilla ? null : A("Búlgaras", 3, "8 a 10", "3 a 5 min", "hipertrofia"), evita.lumbar ? null : F("pesomuerto", "Peso muerto convencional", "medio"),
       A("Prensa", 3, "10 a 12", "2 a 3 min", "hipertrofia"), A("Sillón de cuádriceps", 3, "12 a 15", "2 a 3 min", "hipertrofia"), A("Camilla de isquios", 3, "12 a 15", "2 a 3 min", "hipertrofia"), A("Rueda abdominal", 3, "max")]
@@ -1262,7 +1266,7 @@ function generarDesdeForm(al, f) {
 function aplicarFormAlumno(a, f) {
   const nn = x => num(x); if (nn(f.peso)) a.peso = nn(f.peso); if (nn(f.altura)) a.altura = nn(f.altura); if (f.sexo) a.sexo = f.sexo;
   a.rm = { ...(a.rm || {}) }; RM_AL.forEach(([k]) => { if (nn(f["rm_" + k]) != null) a.rm[k] = nn(f["rm_" + k]); });
-  a.skills = { ...(a.skills || {}) }; Object.keys(SKILLS).forEach(k => { if (f["sk_" + k]) a.skills[k] = { ...(a.skills[k] || {}), nivel: f["sk_" + k] }; });
+  a.skills = { ...(a.skills || {}) }; Object.keys(SKILLS).forEach(k => { if (f["sk_" + k]) a.skills[k] = { ...(a.skills[k] || {}), nivel: f["sk_" + k], ...(nn(f["seg_" + k]) != null ? { seg: nn(f["seg_" + k]) } : {}) }; });
   if (f.lesiones && !(a.lesiones || "").includes(f.lesiones)) a.lesiones = [a.lesiones, f.lesiones].filter(Boolean).join(" · ");
   const ndias = (f.dias || []).length || 4, base = f.trabajo === "fisico" ? 2 : f.trabajo === "pie" ? 1 : 0, act = ACTIV[Math.min(4, base + 1 + (ndias >= 3 && base === 0 ? 1 : 0) + (ndias >= 5 ? 1 : 0))][0];
   const pasosMeta = (f.cardio_si || []).includes("caminar") || f.nutri_obj === "deficit" ? (f.nutri_obj === "deficit" ? 10000 : 8000) : null;
