@@ -10,6 +10,10 @@ th.addsem { white-space: nowrap; }
 .nlist { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; } .nlist li { display: flex; justify-content: space-between; gap: 10px; border-top: 1px solid var(--line); padding-top: 6px; }
 .nutri-t td:first-child { min-width: 220px; } .nutri-t input { width: 100%; }
 .reg-dia { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 10px; } .reg-dia label { display: flex; flex-direction: column; gap: 4px; } .reg-dia input { width: 100%; font-size: 18px; }
+.q-sec .q-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px 12px; }
+.q-sec .chk.q-op { display: flex; gap: 10px; align-items: flex-start; justify-content: flex-start; text-align: left; line-height: 1.35; width: 100%; }
+.q-sec .chk.q-op input { width: 18px; min-width: 18px; height: 18px; flex: none; margin: 2px 0 0; padding: 0; }
+.q-tab th { text-align: left; white-space: nowrap; color: var(--muted); font-weight: 600; width: 1%; padding-right: 14px; vertical-align: top; } .q-tab td { white-space: normal; }
 </style>
 <title>Calistenia Híbrida</title></head><body>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -434,7 +438,7 @@ function ondaN(N) { if (ONDA_EST[N]) return ONDA_EST[N]; const k = N - 1;
   return Array.from({ length: N }, (_, i) => { if (i === N - 1) return [3, .5]; const t = k <= 1 ? 0 : i / (k - 1); return [5 + Math.round(t * 2), Math.round((.6 + t * .15) * 100) / 100]; }); }
 const SEMOPC = Array.from({ length: 23 }, (_, i) => [i + 2, `${i + 2} semanas (${i + 1} + descarga)`]);
 const conDesc = p => p.desc !== false && (p.semanas || 1) > 1;
-const semOpc = p => SEMOPC.some(x => x[0] === p.semanas) ? SEMOPC : [[p.semanas, p.semanas + (p.semanas === 1 ? " semana" : " semanas")]].concat(SEMOPC);
+const semOpc = p => { const L = conDesc(p) ? SEMOPC : Array.from({ length: 24 }, (_, i) => [i + 1, `${i + 1} ${i ? "semanas" : "semana"}`]); return L.some(x => x[0] === p.semanas) ? L : [[p.semanas, p.semanas + (p.semanas === 1 ? " semana" : " semanas")]].concat(L); };
 /* + semana: con descarga va antes de la descarga; sin descarga se agrega al final copiando la última */
 function sumarSemana(p) {
   if (conDesc(p)) return resizeProg(p, p.semanas + 1);
@@ -904,7 +908,7 @@ function alumnosHTML() {
   if (!S.alSel || !alumno(S.alSel)) S.alSel = lista[0]?.id || null;
   const a = alumno(S.alSel);
   const items = lista.map(x => { const d = diasDesde(logsDe(x.id)[0]?.fecha); const est = x.estado || "activo";
-    return `<button data-act="selal" data-id="${x.id}" ${x.id === S.alSel ? 'aria-current="true"' : ""}><b>${esc(nombreAl(x))}</b><span class="muted small">${est !== "activo" ? esc(est) + " · " : ""}${d == null ? "sin registros" : d === 0 ? "entrenó hoy" : `último registro hace ${d} d`}</span></button>`; }).join("");
+    return `<button data-act="selal" data-id="${x.id}" ${x.id === S.alSel ? 'aria-current="true"' : ""}><b>${esc(nombreAl(x))}</b><span class="muted small">${est !== "activo" ? esc(est) + " · " : ""}${d == null ? "sin registros" : d === 0 ? "entrenó hoy" : `último registro hace ${d} d`}${formDe(x.id) && !formDe(x.id).visto ? ` · <b style="color:var(--ok)">cuestionario nuevo</b>` : ""}</span></button>`; }).join("");
   return `<div class="grid2">
     <aside class="stack"><div class="row"><h2>Alumnos</h2><button class="pri sm" data-act="nuevoal" style="margin-left:auto">+ Alumno</button></div>
       <input id="al-q" data-q="alQ" value="${esc(S.alQ)}" placeholder="Buscar alumno">
@@ -992,15 +996,26 @@ function itemAuto(k, gr) {
 function armarOpcion(op, T) {
   const r = [T.p, T.c, T.g], items = [];
   op.fijo.forEach(([k, q]) => { const A = ALIM[k]; r[0] -= A.p * q / 100; r[1] -= A.c * q / 100; r[2] -= A.g * q / 100; });
-  const x = gramos3([op.p, op.c, op.g], r.map(v => Math.max(0, v)));
-  [op.p, op.c, op.g].forEach((k, i) => { const it = itemAuto(k, x[i]); if (it) items.push(it); });
+  const ks = [op.p, op.c, op.g].filter(Boolean), x = gramos3(ks, r.map(v => Math.max(0, v)));
+  ks.forEach((k, i) => { const it = itemAuto(k, x[i]); if (it) items.push(it); });
   op.fijo.forEach(([k, q]) => items.push(itemAuto(k, q)));
   return items;
 }
+const SUSTITUTOS = { pollo: ["carne", "huevo", "yogur"], carne: ["pollo", "huevo", "yogur"], huevo: ["yogur", "pollo", "carne"], yogur: ["huevo", "pollo", "carne"], avena: ["pan", "tostadas", "arroz"], arroz: ["fideos", "pan", "avena"], fideos: ["arroz", "pan", "avena"], pan: ["tostadas", "avena", "arroz"], tostadas: ["pan", "avena", "arroz"], nueces: ["aceite"], aceite: ["nueces"] };
+const COMIDAS_N = {
+  3: [{ nombre: "Desayuno", f: .3, de: 0 }, { nombre: "Almuerzo", f: .4, de: 1 }, { nombre: "Cena", f: .3, de: 3 }],
+  4: [{ nombre: "Desayuno", f: .25, de: 0 }, { nombre: "Almuerzo", f: .325, de: 1 }, { nombre: "Merienda", f: .15, de: 2 }, { nombre: "Cena", f: .275, de: 3 }],
+  5: [{ nombre: "Desayuno", f: .22, de: 0 }, { nombre: "Colación", f: .1, de: 2 }, { nombre: "Almuerzo", f: .3, de: 1 }, { nombre: "Merienda", f: .13, de: 2 }, { nombre: "Cena", f: .25, de: 3 }] };
+function opSinNo(op, no) {
+  const pick = k => { if (!no.has(k)) return k; const alt = (SUSTITUTOS[k] || []).find(x => !no.has(x)); return alt || null; };
+  const o = { p: pick(op.p), c: pick(op.c), g: pick(op.g), fijo: op.fijo.filter(([k]) => !no.has(k)) };
+  if (o.g && (o.g === o.p || o.g === o.c)) o.g = null;
+  return o;
+}
 function nutriAuto(a) {
   const sg = nutriSug(a); if (!sg.kcal) return false;
-  const n = a.nutri = { ...(a.nutri || {}), kcal: sg.kcal, p: sg.p, c: sg.c, g: sg.g };
-  n.comidas = COMIDAS_AUTO.map(m => { const T = { p: sg.p * m.f, c: sg.c * m.f, g: sg.g * m.f }; return { nombre: m.nombre, items: armarOpcion(m.ops[0], T), items2: armarOpcion(m.ops[1], T) }; });
+  const n = a.nutri = { ...(a.nutri || {}), kcal: sg.kcal, p: sg.p, c: sg.c, g: sg.g }, no = new Set(n.no || []), plan = COMIDAS_N[n.ncom] || COMIDAS_N[4];
+  n.comidas = plan.map(pm => { const m = { ...COMIDAS_AUTO[pm.de], nombre: pm.nombre, f: pm.f, ops: COMIDAS_AUTO[pm.de].ops.map(op => opSinNo(op, no)) }; return m; }).map(m => { const T = { p: sg.p * m.f, c: sg.c * m.f, g: sg.g * m.f }; return { nombre: m.nombre, items: armarOpcion(m.ops[0], T), items2: armarOpcion(m.ops[1], T) }; });
   if (!/en crudo/i.test(n.notas || "")) n.notas = ("Todo pesado en crudo. Elegí la opción 1 o la 2 en cada comida. Verduras libres." + (n.notas ? "\n" + n.notas : "")).trim();
   return true;
 }
@@ -1109,11 +1124,166 @@ function cliPesoHTML(a) {
     ${dz.some(x => num(x.pasos)) ? barrasHTML("Tus pasos", dz, "pasos", meta, "pasos") : ""}
     ${dz.some(x => num(x.bici)) ? barrasHTML("Tu bici (minutos)", dz, "bici", null, "min", "var(--muted)") : ""}</div>`;
 }
+
+/* ——— CUESTIONARIO DEL ALUMNO → BORRADOR AUTOMÁTICO (entrenamiento + alimentación) ———
+   La estructura del entrenamiento sale de las planillas de los clientes de Facundo:
+   calentamiento → estático → dinámico (HSPU / muscle up) → básicos lastrados en pirámide → secundario → core → accesorio;
+   días de handstand/movilidad; tren inferior con back squat en pirámide, búlgaras, peso muerto y máquinas. */
+const OBJ_AL = [["fuerza", "Ganar fuerza (subir mis RM)"], ["skills", "Lograr skills (front lever, plancha, handstand…)"], ["hibrido", "Las dos: fuerza + skills"], ["masa", "Ganar masa muscular"], ["grasa", "Bajar grasa"]];
+const NIV_AL = [["principiante", "Principiante: menos de 1 año o todavía no hago dominadas lastradas"], ["intermedio", "Intermedio: hago dominadas y fondos lastrados"], ["avanzado", "Avanzado: más de 3 años, compito o tengo skills"]];
+const DIAS_SEM = [["lun", "Lunes"], ["mar", "Martes"], ["mie", "Miércoles"], ["jue", "Jueves"], ["vie", "Viernes"], ["sab", "Sábado"], ["dom", "Domingo"]];
+const ELEM_AL = [["barra", "Barra de dominadas"], ["paralelas", "Paralelas"], ["anillas", "Anillas"], ["bandas", "Bandas elásticas"], ["lastre", "Lastre (cinturón y discos)"], ["gimnasio", "Gimnasio completo (máquinas y barra olímpica)"], ["pared", "Pared o cajón para hacer vertical"]];
+const CARDIO_AL = [["caminar", "Caminar"], ["bici", "Bici"], ["correr", "Correr"], ["nadar", "Nadar"], ["ninguno", "Ninguno"]];
+const ALIM_NO = [["pollo", "Pollo"], ["carne", "Carne roja"], ["huevo", "Huevos"], ["yogur", "Yogur griego"], ["avena", "Avena"], ["arroz", "Arroz"], ["fideos", "Fideos"], ["pan", "Pan"], ["tostadas", "Tostadas de arroz"], ["nueces", "Frutos secos"], ["fruta", "Frutas"], ["verdura", "Verduras"], ["cafe", "Café"], ["aceite", "Aceite de oliva"]];
+const TRABAJO_AL = [["sentado", "Sentado la mayor parte del día"], ["pie", "De pie o caminando bastante"], ["fisico", "Trabajo físico pesado"]];
+const RM_AL = [["dominada", "Dominada (lastre en kg)"], ["fondos", "Fondos (lastre en kg)"], ["muscleup", "Muscle up (lastre en kg)"], ["sentadilla", "Sentadilla (kg)"], ["pesomuerto", "Peso muerto (kg)"], ["banco", "Press banca (kg)"]];
+const formDe = alId => (S.formularios || []).find(f => f.id === alId || f.alumno === alId) || null;
+function cuestHTML(f) {
+  f = f || {}; const v = k => esc(f[k] ?? ""), has = (k, x) => (f[k] || []).includes(x);
+  const radios = (n, ops) => ops.map(([k, t]) => `<label class="chk q-op"><input type="radio" name="${n}" value="${k}" ${f[n] === k ? "checked" : ""}> ${t}</label>`).join("");
+  const checks = (n, ops) => ops.map(([k, t]) => `<label class="chk q-op"><input type="checkbox" name="${n}" value="${k}" ${has(n, k) ? "checked" : ""}> ${t}</label>`).join("");
+  const sec = (t, body, ayuda) => `<div class="panel stack q-sec"><h3 style="margin:0">${t}</h3>${ayuda ? `<p class="muted small" style="margin:0">${ayuda}</p>` : ""}${body}</div>`;
+  const skillsOps = Object.entries(SKILLS).map(([k, d]) => [k, d.nombre]).concat([["mu", "Muscle up"], ["hspu", "Flexiones en vertical"]]);
+  return `<form id="cuest" class="stack">
+    <div class="stack" style="gap:4px"><h2 style="margin:0">Contame de vos</h2><p class="muted small" style="margin:0">Con esto tu coach te arma el entrenamiento y la alimentación. Son 5 minutos. Si algo no lo sabés, dejalo vacío.</p></div>
+    ${sec("Tus datos", `<div class="fields"><div class="field"><label class="lbl">Sexo</label><select name="sexo">${opt([["m", "Hombre"], ["f", "Mujer"]], f.sexo || "m")}</select></div>
+      <div class="field"><label class="lbl">Edad</label><input name="edad" inputmode="numeric" value="${v("edad")}"></div>
+      <div class="field"><label class="lbl">Altura (cm)</label><input name="altura" inputmode="numeric" value="${v("altura")}"></div>
+      <div class="field"><label class="lbl">Peso (kg)</label><input name="peso" inputmode="decimal" value="${v("peso")}"></div></div>`)}
+    ${sec("¿Cuál es tu objetivo principal?", radios("objetivo", OBJ_AL))}
+    ${sec("¿Qué skills querés lograr?", `<div class="q-grid">${checks("skills", skillsOps)}</div>
+      <div class="fields">${Object.entries(SKILLS).map(([k, d]) => `<div class="field"><label class="lbl">${d.nombre}: ¿dónde estás?</label><select name="sk_${k}">${opt([["", "No lo trabajé"]].concat(d.niveles.map(x => [x, x])), f["sk_" + k] || "")}</select></div>`).join("")}</div>`, "Marcá las que querés y decinos en qué etapa estás.")}
+    ${sec("Tu nivel", radios("nivel", NIV_AL))}
+    ${sec("Tus máximos (RM)", `<div class="fields">${RM_AL.map(([k, t]) => `<div class="field"><label class="lbl">${t}</label><input name="rm_${k}" inputmode="decimal" value="${v("rm_" + k)}"></div>`).join("")}
+      <div class="field"><label class="lbl">Dominadas seguidas (máximo)</label><input name="max_dom" inputmode="numeric" value="${v("max_dom")}"></div>
+      <div class="field"><label class="lbl">Fondos seguidos (máximo)</label><input name="max_fon" inputmode="numeric" value="${v("max_fon")}"></div></div>`, "El peso máximo que movés para 1 repetición. En dominadas, fondos y muscle up va solo el lastre que te colgás.")}
+    ${sec("Tu tiempo", `<span class="lbl">Días que podés entrenar</span><div class="q-grid">${checks("dias", DIAS_SEM)}</div>
+      <div class="field"><label class="lbl">Tiempo por entrenamiento</label><select name="minutos">${opt([["45", "45 minutos"], ["60", "1 hora"], ["90", "1 hora y media"], ["120", "2 horas"]], f.minutos || "60")}</select></div>`)}
+    ${sec("¿Con qué elementos contás?", `<div class="q-grid">${checks("elementos", ELEM_AL)}</div>`)}
+    ${sec("Lesiones y otras actividades", `<div class="field"><label class="lbl">Lesiones o molestias (actuales o anteriores)</label><textarea name="lesiones" rows="2" placeholder="Ej: tendinitis de hombro derecho el año pasado">${v("lesiones")}</textarea></div>
+      <div class="field"><label class="lbl">¿Hacés otro deporte o actividad?</label><textarea name="otras" rows="2" placeholder="Ej: fútbol martes y jueves">${v("otras")}</textarea></div>`)}
+    ${sec("Cardio", `<span class="lbl">El que te gusta</span><div class="q-grid">${checks("cardio_si", CARDIO_AL)}</div><span class="lbl">El que NO te gusta</span><div class="q-grid">${checks("cardio_no", CARDIO_AL.filter(x => x[0] !== "ninguno"))}</div>`)}
+    ${sec("Alimentación", `<div class="fields"><div class="field"><label class="lbl">¿Cuántas comidas hacés por día?</label><select name="comidas">${opt([["3", "3 comidas"], ["4", "4 comidas"], ["5", "5 comidas"]], f.comidas || "4")}</select></div>
+      <div class="field"><label class="lbl">¿Qué buscás con la alimentación?</label><select name="nutri_obj">${opt([["deficit", "Bajar grasa (déficit)"], ["mant", "Mantenerme"], ["superavit", "Ganar masa (superávit)"]], f.nutri_obj || (f.objetivo === "grasa" ? "deficit" : f.objetivo === "masa" ? "superavit" : "mant"))}</select></div>
+      <div class="field"><label class="lbl">Tu día a día</label><select name="trabajo">${opt(TRABAJO_AL, f.trabajo || "sentado")}</select></div></div>
+      <span class="lbl">Alimentos que NO te gustan o no comés</span><div class="q-grid">${checks("no_come", ALIM_NO)}</div>
+      <div class="field"><label class="lbl">Otro que no comas</label><input name="no_otro" value="${v("no_otro")}" placeholder="Ej: lácteos, pescado"></div>`)}
+    <div class="row"><button class="pri" type="submit">${f.enviado ? "Actualizar mis respuestas" : "Mandar a mi coach"}</button><span class="muted small" id="cuest-msg"></span></div>
+  </form>`;
+}
+function leerCuest(form) {
+  const F = new FormData(form), o = {};
+  for (const [k, val] of F.entries()) { const t = String(val).trim(); if (["skills", "dias", "elementos", "cardio_si", "cardio_no", "no_come"].includes(k)) (o[k] = o[k] || []).push(t); else if (t !== "") o[k] = t; }
+  return o;
+}
+/* resumen para el coach */
+function cuestResumenHTML(f) {
+  const t = (ops, k) => (ops.find(x => x[0] === k) || [, k || "—"])[1], lst = (ops, arr) => (arr || []).map(k => t(ops, k)).join(", ") || "—";
+  const filas = [["Objetivo", t(OBJ_AL, f.objetivo)], ["Nivel", t(NIV_AL, f.nivel).split(":")[0]], ["Datos", [f.sexo === "f" ? "Mujer" : "Hombre", f.edad && f.edad + " años", f.altura && f.altura + " cm", f.peso && f.peso + " kg"].filter(Boolean).join(" · ")],
+    ["Skills", lst(Object.entries(SKILLS).map(([k, d]) => [k, d.nombre]).concat([["mu", "Muscle up"], ["hspu", "Flexiones en vertical"]]), f.skills) + (Object.keys(SKILLS).some(k => f["sk_" + k]) ? " · " + Object.keys(SKILLS).filter(k => f["sk_" + k]).map(k => `${SKILLS[k].nombre}: ${f["sk_" + k]}`).join(", ") : "")],
+    ["RM", RM_AL.filter(([k]) => f["rm_" + k]).map(([k, x]) => `${x.split(" (")[0]} ${f["rm_" + k]} kg`).join(" · ") || "—"], ["Máximos", [f.max_dom && f.max_dom + " dominadas", f.max_fon && f.max_fon + " fondos"].filter(Boolean).join(" · ") || "—"],
+    ["Días", lst(DIAS_SEM, f.dias) + ` · ${f.minutos || 60} min`], ["Elementos", lst(ELEM_AL, f.elementos)], ["Lesiones", f.lesiones || "—"], ["Otras actividades", f.otras || "—"],
+    ["Cardio", `le gusta: ${lst(CARDIO_AL, f.cardio_si)} · no le gusta: ${lst(CARDIO_AL, f.cardio_no)}`], ["Alimentación", `${f.comidas || 4} comidas · ${({ deficit: "déficit", mant: "mantenimiento", superavit: "superávit" })[f.nutri_obj] || "—"} · ${t(TRABAJO_AL, f.trabajo)}`],
+    ["No come", [lst(ALIM_NO, f.no_come), f.no_otro].filter(x => x && x !== "—").join(", ") || "—"]];
+  return `<div class="tw"><table class="xl q-tab"><tbody>${filas.map(([a, b]) => `<tr><th>${a}</th><td>${esc(b)}</td></tr>`).join("")}</tbody></table></div>`;
+}
+/* ——— generador con la estructura de las planillas ——— */
+function generarDesdeForm(al, f) {
+  const N = 4, el = new Set(f.elementos || []), gym = el.has("gimnasio"), lastre = el.has("lastre") || gym, anillas = el.has("anillas");
+  const nivel = f.nivel || "intermedio", obj = f.objetivo || "hibrido", sk = new Set(f.skills || []), les = (f.lesiones || "").toLowerCase();
+  const evita = { hombro: /hombro|manguito|supraespinoso/.test(les), rodilla: /rodilla|menisco|ligamento|rotul/.test(les), lumbar: /lumbar|espalda baja|hernia|columna/.test(les), muneca: /muñeca|muneca/.test(les), codo: /codo|epicondil/.test(les) };
+  const minutos = +(f.minutos || 60), tope = minutos <= 45 ? 5 : minutos <= 60 ? 6 : minutos <= 90 ? 8 : 9;
+  const red = x => Math.round(x / 1.25) * 1.25, semanas = (fn) => Array.from({ length: N }, (_, w) => fn(w));
+  const nota0 = "Si no llegás a las reps de la primera serie, bajá 5 kg (aplica a cualquier movimiento).";
+  const A = (nombre, s, r, desc = "1 min", sec = "accesorios", extra = {}) => ({ id: uid(), tipo: "accesorio", sec, unidad: extra.seg ? "seg" : "reps", nombre, plan: semanas(() => ({ s, r: extra.seg ? null : String(r), seg: extra.seg || null, desc, nota: extra.nota || "" })), nota: "" });
+  const H = (nombre, s, seg, desc = "1 min", sec = "tecnica") => A(nombre, s, "", desc, sec, { seg });
+  /* básico con carga: pirámide (pesado) o series iguales; +2,5 kg por semana */
+  const ESQ = { pesado: [[2, 90], [3, 85], [5, 77.5], [5, 77.5]], medio: [[6, 77.5], [6, 77.5], [6, 77.5]], volumen: [[8, 70], [8, 70], [8, 70]] };
+  const F = (base, nombre, esq = "pesado", desc = "3 a 5 min") => {
+    const rm = rmDe(al, base), libre = esLibre(base);
+    if (rm != null && (libre ? true : (lastre && num(al.peso)))) {
+      return { id: uid(), tipo: "fuerza", sec: esq === "volumen" ? "hipertrofia" : "fuerza", base, nombre, nota: "", plan: semanas(w => ({ s: ESQ[esq].length, r: ESQ[esq][0][0], desc, nota: w === 0 ? nota0 : "",
+        sets: ESQ[esq].map(([r, pc]) => { const c = carga(al, base, pc); return { r, kg: c ? red(Math.max(0, c.kg + 2.5 * w)) : null }; }) })) };
+    }
+    /* sin RM o sin lastre: por repeticiones */
+    const mx = num(base === "dominada" ? f.max_dom : base === "fondos" ? f.max_fon : null);
+    if (!libre) { const r = mx ? Math.max(3, Math.round(mx * 0.6)) : 6;
+      return { id: uid(), tipo: "fuerza", sec: "fuerza", base, nombre, nota: "", plan: semanas(w => ({ s: 4, r: r + w, desc, nota: w === 0 ? "Sin lastre: sumá 1 repetición por semana. Cuando hagas 12 limpias, empezá con lastre." : "" })) }; }
+    return { id: uid(), tipo: "fuerza", sec: "fuerza", base, nombre, nota: "", plan: semanas(w => ({ s: esq === "pesado" ? 4 : 3, r: esq === "pesado" ? 6 : 8, rir: 2, desc, nota: w === 0 ? "Elegí un peso que te deje 2 repeticiones en reserva (RIR 2) y anotalo." : "" })) };
+  };
+  const cal = () => A("Calentamiento 1", 3, 10, "1 min", "calentamiento");
+  const nivSk = k => { const n = f["sk_" + k]; return n ? Math.max(0, SKILLS[k].niveles.indexOf(n)) : -1; };
+  const estat = k => { const d = SKILLS[k], lv = Math.max(0, nivSk(k)); return { id: uid(), tipo: "estatico", sec: "tecnica", skill: k, nombre: `${d.nombre} ${d.niveles[lv].toLowerCase()}`, plan: semanas(w => ({ s: 4, seg: 5 + w, desc: "3 a 5 min", nota: w === 0 ? "Mantené la posición perfecta; cortá la serie cuando se rompe la técnica." : "" })), nota: "" }; };
+  const negat = k => { const d = SKILLS[k], lv = Math.max(0, nivSk(k)), sig = d.niveles[Math.min(lv + 1, d.niveles.length - 1)]; return A(`Negativa ${d.nombre.toLowerCase()} ${sig.toLowerCase()}`, 3, 1, "3 a 5 min", "tecnica", { nota: "Bajada lenta y aguantá 3'' en la posición" }); };
+  const dinamico = () => (sk.has("hspu") || sk.has("hs")) && !evita.hombro && !evita.muneca ? A(nivel === "avanzado" ? "Handstand push ups libres" : "Handstand push ups panza pared", nivel === "avanzado" ? 5 : 4, nivel === "avanzado" ? 1 : 4, "3 a 5 min", "tecnica")
+    : sk.has("mu") ? A(nivel === "avanzado" ? "Muscle up" : "Muscle up con banda", 4, nivel === "avanzado" ? 2 : 3, "3 a 5 min", "tecnica") : null;
+  const muVol = () => sk.has("mu") ? A(nivel === "avanzado" ? "Muscle up" : "Muscle up con banda", 3, 3, "10' EMOM", "tecnica", { nota: "3 repeticiones cada minuto durante 10 minutos" }) : null;
+  const core = () => nivel === "avanzado" ? A("Dragon flag en full", 3, "max", "1 min") : A("Rueda abdominal", 3, "max", "1 min");
+  const skHold = ["fl", "pl", "bl", "hf"].filter(k => sk.has(k));
+  const skillsDia = (i) => { const k = skHold[i % Math.max(1, skHold.length)]; return skHold.length ? [estat(k), i > 0 && nivSk(k) >= 1 ? negat(k) : null] : []; };
+  const prog = obj === "masa" ? "medio" : "pesado";
+  const domP = lastre ? F("dominada", "Dominadas pronas", prog) : F("dominada", "Dominadas pronas", prog);
+  const tri = () => gym ? A("Tríceps con soga", 3, "12 a 15", "1 min", "accesorios", { nota: "Al menos RIR 1" }) : A("Extensiones de tríceps en barra o banda", 3, "12 a 15", "1 min", "accesorios", { nota: "Al menos RIR 1" });
+  const bic = () => gym ? A("Curl hammer", 3, "12 a 15", "1 min", "accesorios", { nota: "Al menos RIR 1" }) : A("Curl de bíceps con banda", 3, "12 a 15", "1 min", "accesorios", { nota: "Al menos RIR 1" });
+  const lat = () => gym ? A("Elevaciones laterales", 3, "12 a 15", "1 min", "hipertrofia", { nota: "Al menos RIR 1" }) : null;
+  const press = () => evita.hombro ? null : gym ? A("Press militar barra", 3, 6, "3 a 5 min", "fuerza", { nota: "RIR 2" }) : A("Pike push ups", 3, "max", "2 a 3 min", "hipertrofia");
+  const fondos = (esq) => evita.hombro ? A(anillas ? "Flexiones en anillas" : "Flexiones de brazos", 3, "10 a 12", "2 a 3 min", "hipertrofia") : F("fondos", anillas && nivel === "avanzado" ? "Fondos" : "Fondos street", esq);
+  /* días */
+  const supA = () => ["Superior A · intensidad alta", [cal(), ...skillsDia(0), dinamico(), domP, F("dominada", "Dominadas supinas", "medio"), fondos("medio"), core(), tri(), obj === "masa" ? lat() : null]];
+  const supB = () => ["Superior B", [cal(), ...skillsDia(1), muVol(), F("dominada", "Dominada supina", prog), fondos(prog), press(), A("Dominada prona", 3, "6 a 8", "3 a 5 min", "hipertrofia"), core(), bic()]];
+  const supC = () => ["Superior C · intensidad media", [cal(), dinamico(), F("dominada", "Dominadas supinas", "volumen"), fondos("volumen"), gym ? A("Remo gironda", 2, "10 a 12", "1 min", "hipertrofia") : A("Remo australiano", 3, "10 a 12", "1 min", "hipertrofia"), lat(), A("Rueda abdominal", 3, "max", "1 min")]];
+  const hand = (n = 1) => [`Handstand y movilidad${n > 1 ? " " + n : ""}`, [A("Técnica 1", 3, 10, "1 min", "calentamiento"), A("Decúbito ventral técnica", 4, 10), (el.has("pared") || true) && H("Vertical cajón", 4, 20), A("Latri stretch", 3, 40, "1 min", "movilidad"),
+    H(nivSk("hs") >= 1 ? "Vertical panza pared" : "Vertical espalda pared", 3, 20), A("Cadera abducción", 3, 10, "1 min", "movilidad"), nivSk("hs") >= 2 ? A("Heel pulls", 3, 10) : null, evita.rodilla ? null : A("Cossack squat", 3, 10, "1 min", "movilidad"),
+    evita.lumbar ? null : A("Jefferson curl", 3, 10, "1 min", "movilidad", { nota: "Con poco peso, bajada lenta" }), nivSk("hs") >= 2 ? A("Intentos de handstand libre", 3, "max", "1 min", "tecnica") : null]];
+  const inf = (b = false) => [`Tren inferior${b ? " B" : ""}`, gym ? [cal(), evita.rodilla ? null : F("sentadilla", "Back squat", b ? "medio" : "pesado"), evita.rodilla ? null : A("Búlgaras", 3, "8 a 10", "3 a 5 min", "hipertrofia"), evita.lumbar ? null : F("pesomuerto", "Peso muerto convencional", "medio"),
+      A("Prensa", 3, "10 a 12", "2 a 3 min", "hipertrofia"), A("Sillón de cuádriceps", 3, "12 a 15", "2 a 3 min", "hipertrofia"), A("Camilla de isquios", 3, "12 a 15", "2 a 3 min", "hipertrofia"), A("Rueda abdominal", 3, "max")]
+    : [cal(), evita.rodilla ? null : A("Pistol squat (progresión)", 4, "6 a 8", "3 a 5 min", "fuerza"), evita.rodilla ? null : A("Búlgaras con mochila", 3, "10 a 12", "2 a 3 min", "hipertrofia"), A("Curl nórdico", 3, "6 a 8", "2 a 3 min", "hipertrofia"), evita.rodilla ? null : A("Sissy squat", 3, "8 a 10", "2 a 3 min", "hipertrofia"), A("Plancha copenhague", 3, "12 a 15", "1 min", "accesorios", { nota: "segundos por lado" }), A("Rueda abdominal", 3, "max")]];
+  /* principiante: full body + handstand (como en las planillas de principiantes) */
+  const prin = nivel === "principiante" || (!rmDe(al, "dominada") && num(f.max_dom) != null && num(f.max_dom) < 5);
+  const domPr = () => num(f.max_dom) >= 3 ? A("Dominada prona", 4, "max", "3 min", "fuerza") : A(el.has("bandas") ? "Dominada con banda" : "Dominadas negativas", 4, el.has("bandas") ? "6 a 8" : "3 a 5", "3 min", "fuerza", { nota: el.has("bandas") ? "" : "Bajada de 5 segundos" });
+  const fb = (n) => [`Full body ${n}`, [cal(), n === 1 ? domPr() : A(num(f.max_dom) >= 3 ? "Dominada supina" : "Remo australiano", 4, num(f.max_dom) >= 3 ? "max" : "8 a 10", "3 min", "fuerza"), n === 1 ? (evita.hombro ? A("Flexiones de brazos", 4, "max", "2 a 3 min", "fuerza") : A(num(f.max_fon) >= 5 ? "Fondos" : "Fondos con banda o en banco", 4, "3 a 5", "3 min", "fuerza")) : (evita.hombro ? null : A("Pike push ups", 4, "max", "2 a 3 min", "fuerza")),
+    gym ? F("sentadilla", "Back squat", "volumen") : A("Sentadilla búlgara", 4, "8 a 10", "2 a 3 min", "fuerza"), evita.lumbar ? null : gym ? F("pesomuerto", "Peso muerto convencional", "volumen") : A("Puente de glúteo a una pierna", 3, "10 a 12", "2 min", "hipertrofia"), lat() || A("Hollow body", 3, "", "1 min", "accesorios", { seg: 20 }), n === 1 ? A("Rueda abdominal", 3, "max") : H("L-sit en barra o paralelas", 3, 10, "1 min", "accesorios")]];
+  /* reparto según días disponibles (nombres con el día de la semana) */
+  const diasSel = (f.dias || []).filter(d => DIAS_SEM.some(x => x[0] === d)), n = Math.min(6, Math.max(2, diasSel.length || 4));
+  const quiereHS = sk.has("hs") || sk.has("hspu") || obj === "skills" || obj === "hibrido", piernaFoco = obj === "fuerza" || obj === "masa" || obj === "grasa";
+  let tipos;
+  if (prin) tipos = n === 2 ? [fb(1), fb(2)] : n === 3 ? [fb(1), hand(), fb(2)] : n === 4 ? [fb(1), hand(), fb(2), hand(2)] : n === 5 ? [fb(1), hand(), fb(2), hand(2), fb(3 > 0 ? 1 : 1)] : [fb(1), hand(), fb(2), hand(2), fb(1), inf()];
+  else tipos = n === 2 ? [supA(), supB()] : n === 3 ? (quiereHS && !piernaFoco ? [supA(), hand(), supB()] : [supA(), inf(), supB()])
+    : n === 4 ? (quiereHS && !piernaFoco ? [supA(), hand(), supB(), hand(2)] : quiereHS ? [supA(), hand(), supB(), inf()] : [supA(), inf(), supB(), inf(true)])
+    : n === 5 ? [supA(), quiereHS ? hand() : inf(true), supB(), inf(), supC()] : [supA(), hand(), supB(), inf(), supC(), quiereHS ? hand(2) : inf(true)];
+  const nomDia = i => diasSel[i] ? DIAS_SEM.find(x => x[0] === diasSel[i])[1] + " · " : `Día ${i + 1} · `;
+  const rango = (e, i, arr) => e.sec === "calentamiento" ? 0 : e.tipo === "fuerza" ? 1 : e.tipo === "estatico" || (e.sec === "tecnica" && arr.findIndex(x => x.sec === "tecnica") === i) ? 2 : e.sec === "hipertrofia" || e.sec === "movilidad" ? 3 : e.sec === "tecnica" ? 4 : 5;
+  const recortar = e => { if (e.length <= tope) return e; const keep = new Set(e.map((x, i) => [x, rango(x, i, e), i]).sort((p1, p2) => p1[1] - p2[1] || p1[2] - p2[2]).slice(0, tope).map(x => x[0])); return e.filter(x => keep.has(x)); };
+  const dias = tipos.map(([nombre, exs], i) => ({ id: uid(), nombre: nomDia(i) + nombre, ejercicios: recortar(exs.filter(Boolean)) }));
+  const notas = [f.lesiones && `Lesiones: ${f.lesiones} — revisar ejercicios`, f.otras && `Otras actividades: ${f.otras}`, (f.cardio_si || []).filter(x => x !== "ninguno").length && `Cardio que le gusta: ${(f.cardio_si || []).filter(x => x !== "ninguno").map(k => CARDIO_AL.find(x => x[0] === k)?.[1]).join(", ")}`].filter(Boolean).join(" · ");
+  return { alumno: al.id, nombre: "Plan inicial (desde el cuestionario)", bloque: obj === "masa" ? "hipertrofia" : "fuerza_base", estilo: "lineal", inicio: proxLunes(), semanas: N, desc: false, borrador: true, origen: "cuestionario", notas, dias, creado: new Date().toISOString() };
+}
+/* pasa las respuestas a la ficha y arma la alimentación (oculta hasta activar) */
+function aplicarFormAlumno(a, f) {
+  const nn = x => num(x); if (nn(f.peso)) a.peso = nn(f.peso); if (nn(f.altura)) a.altura = nn(f.altura); if (f.sexo) a.sexo = f.sexo;
+  a.rm = { ...(a.rm || {}) }; RM_AL.forEach(([k]) => { if (nn(f["rm_" + k]) != null) a.rm[k] = nn(f["rm_" + k]); });
+  a.skills = { ...(a.skills || {}) }; Object.keys(SKILLS).forEach(k => { if (f["sk_" + k]) a.skills[k] = { ...(a.skills[k] || {}), nivel: f["sk_" + k] }; });
+  if (f.lesiones && !(a.lesiones || "").includes(f.lesiones)) a.lesiones = [a.lesiones, f.lesiones].filter(Boolean).join(" · ");
+  const ndias = (f.dias || []).length || 4, base = f.trabajo === "fisico" ? 2 : f.trabajo === "pie" ? 1 : 0, act = ACTIV[Math.min(4, base + 1 + (ndias >= 3 && base === 0 ? 1 : 0) + (ndias >= 5 ? 1 : 0))][0];
+  const pasosMeta = (f.cardio_si || []).includes("caminar") || f.nutri_obj === "deficit" ? (f.nutri_obj === "deficit" ? 10000 : 8000) : null;
+  a.nutri = { ...(a.nutri || {}), edad: nn(f.edad) ?? a.nutri?.edad, act, modo: f.nutri_obj || "mant", dif: f.nutri_obj === "superavit" ? 250 : 500, ncom: +(f.comidas || 4), no: f.no_come || [], ...(pasosMeta && !a.nutri?.pasos ? { pasos: pasosMeta } : {}) };
+  const ok = nutriAuto(a); if (ok) a.nutri.visible = false;
+  if (f.no_otro) a.nutri.notas = ((a.nutri.notas || "") + `\nNo come: ${f.no_otro}`).trim();
+  return ok;
+}
+function cuestCoachHTML(a) {
+  const f = formDe(a.id);
+  if (!f) return `<div class="panel stack"><h3 style="margin:0">Todavía no completó el cuestionario</h3><p class="muted small" style="margin:0">Cuando le mandes su link y lo abra sin programa cargado, le aparece el cuestionario. Apenas lo manda, lo ves acá y armás el borrador con un toque.</p><div class="row"><button data-act="linkal" data-id="${a.id}">Copiar link del alumno</button><span class="muted small" id="linkalMsg"></span></div></div>`;
+  const bor = S.programas.filter(p => p.alumno === a.id && p.borrador);
+  return `<div class="stack"><div class="panel stack"><div class="row" style="justify-content:space-between"><h3 style="margin:0">Respuestas del cuestionario</h3><span class="muted small">${f.enviado ? "Enviado el " + fechaTxt(String(f.enviado).slice(0, 10)) : ""}</span></div>${cuestResumenHTML(f)}</div>
+    <div class="panel stack"><h3 style="margin:0">Armado automático</h3><p class="small" style="margin:0">Arma un <b>borrador</b> de 4 semanas con la estructura de tus planillas (calentamiento, estático, dinámico, básicos en pirámide con +2,5 kg por semana, core y accesorios; días de handstand y tren inferior según lo que eligió) y la <b>alimentación</b> con sus comidas y sin lo que no come. También pasa peso, altura, RM y skills a la ficha. <b>El alumno no ve nada hasta que lo actives.</b></p>
+      <div class="row"><button class="pri" data-act="armarform" data-id="${a.id}">${bor.length ? "Armar otro borrador" : "Armar borrador"}</button>${bor.map(p => `<button data-act="abrirprog" data-id="${p.id}">Ver borrador: ${esc(p.nombre)}</button>`).join("")}</div></div></div>`;
+}
 function perfilHTML(a) {
   const edad = a.nacimiento ? Math.floor(diasDesde(a.nacimiento) / 365.25) : null;
-  const tabs = [["ficha", "Ficha"], ["marcas", "Marcas"], ["habilidades", "Habilidades"], ["historial", "Historial"], ["progreso", "Progreso"], ["programas", "Programas"], ["nutri", "Alimentación"]];
+  const tabs = [["ficha", "Ficha"], ["marcas", "Marcas"], ["habilidades", "Habilidades"], ["historial", "Historial"], ["progreso", "Progreso"], ["programas", "Programas"], ["nutri", "Alimentación"], ["cuest", "Cuestionario"]];
   const rmTxt = Object.entries(MOVS).filter(([k]) => rmDe(a, k) != null).map(([k, t]) => `${t} ${esLibre(k) ? "" : "+"}${fmt(rmDe(a, k))}`).join(" · ");
-  const body = { ficha: fichaHTML, marcas: marcasHTML, habilidades: habilidadesHTML, historial: historialHTML, progreso: progresoHTML, programas: programasHTML, nutri: nutriHTML }[S.alTab] || fichaHTML;
+  const body = { ficha: fichaHTML, marcas: marcasHTML, habilidades: habilidadesHTML, historial: historialHTML, progreso: progresoHTML, programas: programasHTML, nutri: nutriHTML, cuest: cuestCoachHTML }[S.alTab] || fichaHTML;
   return `<div class="stack">
     <div class="panel stack" style="gap:8px">
       <div class="row"><h1>${esc(nombreAl(a))}</h1>${a.ejemplo ? `<span class="chip warn">Ejemplo</span>` : ""}<span class="chip ${(a.estado || "activo") === "activo" ? "ok" : ""}">${esc(a.estado || "activo")}</span>
@@ -1224,7 +1394,7 @@ function programasHTML(a) {
     ${S.gen === a.id ? genHTML(a) : ""}
     ${plants.length ? `<div class="row"><select id="pl-sel" style="width:auto;flex:1;max-width:340px">${opt(plants.map(p => [p.id, "Plantilla · " + p.nombre]), "")}</select><button class="sm" data-act="aplicarplant">Aplicar plantilla a ${esc(a.nombre || "este alumno")}</button></div>` : ""}
     ${progs.length ? semanasHechasHTML(progs) : ""}
-    ${progs.length ? `<div class="alist">${progs.map(p => `<div class="row" style="flex-wrap:nowrap;gap:6px"><button data-act="abrirprog" data-id="${p.id}" style="flex:1;min-width:0"><b>${esc(p.nombre)}</b><span class="muted small">${esc(bloqueTxt(p.bloque))} · ${estiloTxt(p.estilo)} · ${p.semanas} semanas · ${p.dias.length} días${p.inicio ? " · empieza " + fechaTxt(p.inicio) : ""}</span></button><span style="flex:none">${confirmar(p.id, "¿Borrar este bloque?", "delprog")}</span></div>`).join("")}</div>` : `<p class="muted small">Sin programas todavía.</p>`}
+    ${progs.length ? `<div class="alist">${progs.map(p => `<div class="row" style="flex-wrap:nowrap;gap:6px"><button data-act="abrirprog" data-id="${p.id}" style="flex:1;min-width:0"><b>${esc(p.nombre)}${p.borrador ? ` <span class="chip warn">borrador</span>` : ""}</b><span class="muted small">${esc(bloqueTxt(p.bloque))} · ${estiloTxt(p.estilo)} · ${p.semanas} semanas · ${p.dias.length} días${p.inicio ? " · empieza " + fechaTxt(p.inicio) : ""}</span></button><span style="flex:none">${confirmar(p.id, "¿Borrar este bloque?", "delprog")}</span></div>`).join("")}</div>` : `<p class="muted small">Sin programas todavía.</p>`}
   </div>`;
 }
 /* qué semana ve el alumno y cómo volverla atrás: borra los registros (y los "no la hice") de las semanas siguientes */
@@ -1278,6 +1448,7 @@ function programaHTML() {
   const otros = S.programas.filter(x => x.id !== p.id).sort((x, y) => (x.plantilla ? 1 : 0) - (y.plantilla ? 1 : 0));
   const pano = S.vista === "pano";
   return `<div class="stack">
+    ${p.borrador ? `<div class="note warn stack" style="gap:8px"><b>Borrador armado desde el cuestionario: ${esc(nombreAl(a))} todavía no lo ve.</b><span class="small">Revisá ejercicios, series y cargas${p.notas ? `. <b>Ojo:</b> ${esc(p.notas)}` : ""}. La alimentación quedó armada en su pestaña Alimentación, también oculta.</span><div><button class="pri" data-act="activarprog" data-id="${p.id}">Activar y mandárselo</button></div></div>` : ""}
     ${p.plantilla ? "" : `<div class="stack" style="gap:6px"><span class="lbl">Bloques de ${esc(nombreAl(a))}</span>${bloquesStrip(p, "abrirprog")}</div>`}
     <div class="panel stack">
       <div class="row"><div class="stack" style="gap:4px;flex:1;min-width:240px">
@@ -2127,7 +2298,7 @@ function clienteHTML(id) {
   if (!p.dias[S.cliDia]) S.cliDia = 0;
   const d = p.dias[S.cliDia];
   const tab = S.cliTab || "hoy", hayCorr = S.reportes.some(r => r.alumno === a.id) || S.seguimiento.some(v => v.alumno === a.id && v.visible !== false && ((v.marcas || []).length || v.nota));
-  const cuerpo = tab === "prog" ? cliPesoHTML(a) + cliProgresoHTML(a) : tab === "comida" ? cliNutriHTML(a) : tab === "corr" ? clienteSegHTML(a) : `
+  const cuerpo = tab === "datos" ? cuestHTML(formDe(a.id)) : tab === "prog" ? cliPesoHTML(a) + cliProgresoHTML(a) + `<div class="row"><button class="ghost" data-act="clitab" data-id="datos">Mis datos (cuestionario)</button></div>` : tab === "comida" ? cliNutriHTML(a) : tab === "corr" ? clienteSegHTML(a) : `
     ${!registroHoy(a.id) ? `<div class="panel row nudge" style="gap:10px;justify-content:space-between"><span class="small">Anotá tu peso en ayunas y tus pasos de hoy</span><button class="sm" data-act="clitab" data-id="prog">Anotar</button></div>` : ""}
     ${p.dias.length > 1 ? `<div class="cdias">${p.dias.map((x, i) => `<button data-act="clidia" data-id="${i}" ${i === S.cliDia ? 'aria-current="true"' : ""}><span>${omit[i] ? "✕" : hechos[i] ? "✓" : i + 1}</span>${esc(x.nombre)}</button>`).join("")}</div>` : ""}
     ${d ? cliSesionHTML(p, a, d, w, hechos[S.cliDia]) : `<div class="panel empty"><p class="muted">Tu coach todavía no cargó sesiones.</p></div>`}`;
@@ -2135,7 +2306,7 @@ function clienteHTML(id) {
     <header class="chead"><div class="row" style="gap:10px;align-items:center"><svg class="chlogo" style="width:40px;height:40px" viewBox="0 0 1024 1024" role="img" aria-label="Calistenia Híbrida"><rect width="1024" height="1024" rx="224" fill="#0a0a0a"/>
 <rect x="132" y="262" width="760" height="44" rx="22" fill="#fff"/>
 <path d="M471.1 698.3 A178 178 0 1 1 471.1 433.7" fill="none" stroke="#fff" stroke-width="88"/>
-<g fill="#fff"><rect x="596" y="262" width="88" height="520"/><rect x="804" y="262" width="88" height="520"/><rect x="596" y="532" width="296" height="70"/></g></svg><span class="lbl">${esc(nombreAl(a))} · ${esc(p.nombre)}</span></div><h1>${tab === "prog" ? "Tu progreso" : tab === "comida" ? "Tu alimentación" : tab === "corr" ? "Correcciones" : `Semana ${w + 1} <span class="muted">de ${p.semanas}</span>${conDesc(p) && w === p.semanas - 1 ? " · Descarga" : ""}`}</h1>
+<g fill="#fff"><rect x="596" y="262" width="88" height="520"/><rect x="804" y="262" width="88" height="520"/><rect x="596" y="532" width="296" height="70"/></g></svg><span class="lbl">${esc(nombreAl(a))} · ${esc(p.nombre)}</span></div><h1>${tab === "datos" ? "Tus datos" : tab === "prog" ? "Tu progreso" : tab === "comida" ? "Tu alimentación" : tab === "corr" ? "Correcciones" : `Semana ${w + 1} <span class="muted">de ${p.semanas}</span>${conDesc(p) && w === p.semanas - 1 ? " · Descarga" : ""}`}</h1>
       ${tab === "hoy" ? `<div class="cprog"><div style="width:${Math.round(hechos.filter(Boolean).length / Math.max(1, p.dias.length) * 100)}%"></div></div><span class="muted small">${antes ? "Empieza el " + fechaTxt(p.inicio) + " · " : ""}${termino ? "Completaste el bloque: tu coach te arma el próximo · " : ""}${hechos.filter(Boolean).length} de ${p.dias.length} días listos esta semana</span>` : ""}</header>
     ${cuerpo}
     <nav class="cnav" aria-label="Secciones"><button data-act="clitab" data-id="hoy" ${tab === "hoy" ? 'aria-current="page"' : ""}><span aria-hidden="true">◉</span>Entrenar</button><button data-act="clitab" data-id="prog" ${tab === "prog" ? 'aria-current="page"' : ""}><span aria-hidden="true">↗</span>Progreso</button>${nutriVisible(a) ? `<button data-act="clitab" data-id="comida" ${tab === "comida" ? 'aria-current="page"' : ""}><span aria-hidden="true">◍</span>Comidas</button>` : ""}${hayCorr ? `<button data-act="clitab" data-id="corr" ${tab === "corr" ? 'aria-current="page"' : ""}><span aria-hidden="true">✎</span>Correcciones</button>` : ""}</nav>
@@ -2994,7 +3165,8 @@ function render(force) { render.n = (render.n || 0) + 1;
   const app = $("#app");
   if (S.pideLogin && r !== "alta") { $("#nav").innerHTML = ""; app.innerHTML = loginHTML(); return; }
   if (S.linkMalo) { $("#nav").innerHTML = ""; app.innerHTML = `<div class="panel empty"><h2>Este link no funciona</h2><p class="muted">Pedile a tu coach tu link personal de nuevo.</p></div>`; return; }
-  if (S.sinPrograma && S.modoAlumno) { $("#nav").innerHTML = ""; app.innerHTML = `<div class="panel empty"><h2>Todavía no tenés programa</h2><p class="muted">Tu coach te lo está armando. Cuando esté, aparece acá.</p></div>`; return; }
+  if (S.sinPrograma && S.modoAlumno) { $("#nav").innerHTML = ""; const fa = formDe(S.alumnos[0]?.id);
+    app.innerHTML = `<div class="capp stack">${document.querySelector(".chlogo")?.outerHTML || ""}${fa && !S.editCuest ? `<div class="panel empty stack"><h2>¡Listo, ${esc(S.alumnos[0]?.nombre || "")}!</h2><p class="muted">Tu coach ya tiene tus respuestas y te está armando el entrenamiento y la alimentación. Cuando esté, aparece acá.</p><button data-act="editcuest">Cambiar mis respuestas</button></div>` : cuestHTML(fa)}</div>`; return; }
   if (S.editor === true && S.cargado && !S.modoAlumno && !S.alumnos.length && r !== "alta") { app.innerHTML = `<div class="panel stack" style="max-width:520px;margin:30px auto"><h2>Traé tus datos</h2>
     <p class="muted">Tu base nueva está vacía. Elegí el archivo <b>respaldo-calistenia-hibrida.json</b> que te pasé y se cargan tus alumnos, programas, registros y videos.</p>
     <input type="file" id="imp-file" accept=".json,application/json"><p class="small" id="imp-msg"></p>
@@ -3997,6 +4169,16 @@ Object.assign(ACT, {
   semborrar(id) { const p = programa(id); if (!p) return; const hasta = S.semHasta?.[id] ?? Math.min(semanaDe(p), 1);
     const ids = S.logs.filter(l => l.id.startsWith(id + "_") && num(l.w) != null && num(l.w) >= hasta).map(l => l.id);
     ids.forEach(x => borrarDoc("logs", x)); S.semConf = null; toast(`Listo: borré ${ids.length}. Ahora ve la semana ${hasta + 1}`); },
+  editcuest() { S.editCuest = true; },
+  linkal(id) { const l = linkAlumno(id, true), m = $("#linkalMsg"); if (!l) return "keep"; const ok = () => { if (m) m.textContent = "Copiado: mandáselo por WhatsApp"; }, no = () => { if (m) m.textContent = l; };
+    try { navigator.clipboard.writeText(l).then(ok, no); } catch (e) { no(); } return "keep"; },
+  armarform(id) { const a = alumno(id), f = formDe(id); if (!a || !f) return;
+    aplicarFormAlumno(a, f); guardar("alumnos", a.id, { peso: a.peso ?? null, altura: a.altura ?? null, sexo: a.sexo || "m", rm: a.rm, skills: a.skills, lesiones: a.lesiones || "", nutri: a.nutri });
+    const prog = generarDesdeForm(a, f), pid = nuevo("programas", prog); guardar("formularios", f.id, { visto: true });
+    S.progSel = pid; S.semana = 0; S.vista = "pano"; recordar("progSel", pid); toast("Borrador armado: revisalo y activalo cuando esté listo"); location.hash = "#programa"; },
+  activarprog(id) { const p = programa(id); if (!p) return; p.borrador = false; guardar("programas", p.id, { borrador: false }); const a = alumno(p.alumno);
+    if (a?.nutri && a.nutri.visible === false && (a.nutri.comidas || []).length) { a.nutri.visible = true; guardar("alumnos", a.id, { nutri: a.nutri }); }
+    toast(`Listo: ${nombreAl(a)} ya ve su plan${a?.nutri?.visible ? " y su alimentación" : ""}`); },
   clitab(t) { S.cliTab = t; window.scrollTo({ top: 0 }); },
   cliemom(id, b) { emomIniciar(+b.dataset.min, b.dataset.tx, b.dataset.obj); return "keep"; },
   clipausa(sg, b) { relojIniciar("pausa", +sg, b.dataset.tx); return "keep"; },
@@ -4191,7 +4373,7 @@ document.addEventListener("submit", e => {
 
 /* ——— arranque ——— */
 
-const COLS = ["alumnos", "programas", "registros", "videos", "logs", "marcas", "evals", "rutas", "seguimiento", "reportes", "checkins"];
+const COLS = ["alumnos", "programas", "registros", "videos", "logs", "marcas", "evals", "rutas", "seguimiento", "reportes", "checkins", "formularios"];
 render();
 /* ——— BASE PROPIA (Supabase): el coach entra con su mail; cada alumno con su link (id + clave) ——— */
 const SB_URL = "https://vjizlnvagufgrnzphbra.supabase.co", SB_KEY = "sb_publishable_k_nLWQUj47_yaq_aENuU3g_7rQnr8-1";
@@ -4221,12 +4403,21 @@ function dbCoach() { return { collection: col => ({
 /* el alumno: solo guarda o borra sus propias sesiones */
 function dbAlumno(aid, k) { const no = () => Promise.reject(new Error("Solo tu coach puede cambiar esto"));
   const log = (id, d) => sb.rpc("alumno_guardar_log", { a_id: aid, a_clave: k, log_id: id, log: d }).then(r => { chk(r); if (!r.data) throw new Error("No se pudo guardar"); });
-  return { collection: col => ({ doc: id => ({ id, set: d => col === "logs" ? log(id, d) : no(), update: no, delete: () => col === "logs" ? log(id, null) : no() }), onSnapshot: () => {} }) }; }
+  const form = d => sb.rpc("alumno_guardar_form", { a_id: aid, a_clave: k, form: d }).then(r => { chk(r); if (!r.data) throw new Error("No se pudo guardar"); });
+  return { collection: col => ({ doc: id => ({ id, set: d => col === "logs" ? log(id, d) : col === "formularios" ? form(d) : no(), update: no, delete: () => col === "logs" ? log(id, null) : no() }), onSnapshot: () => {} }) }; }
 const loginHTML = () => `<form class="panel stack" id="login" style="max-width:380px;margin:40px auto">
   <div class="row" style="gap:10px;align-items:center">${document.querySelector(".chlogo")?.outerHTML || ""}<h2 style="margin:0">Entrar como coach</h2></div>
   <div class="field"><label class="lbl" for="lg-m">Mail</label><input id="lg-m" type="email" autocomplete="username" required></div>
   <div class="field"><label class="lbl" for="lg-p">Contraseña</label><input id="lg-p" type="password" autocomplete="current-password" required></div>
   <button class="pri" type="submit">Entrar</button><p class="muted small" id="lg-msg">Si sos alumno, abrí el link que te mandó tu coach.</p></form>`;
+document.addEventListener("submit", async e => { if (e.target.id !== "cuest") return; e.preventDefault();
+  const f = e.target, msg = $("#cuest-msg"), d = leerCuest(f), a = S.alumnos[0]; if (!a || !S.db) return;
+  if (!d.objetivo || !d.nivel) { msg.textContent = "Elegí tu objetivo y tu nivel"; msg.style.color = "var(--bad)"; f.querySelector(`[name="${!d.objetivo ? "objetivo" : "nivel"}"]`)?.focus(); return; }
+  if (!(d.dias || []).length) { msg.textContent = "Marcá los días que podés entrenar"; msg.style.color = "var(--bad)"; return; }
+  msg.style.color = ""; msg.textContent = "Mandando…"; f.querySelector("button[type=submit]").disabled = true;
+  try { await S.db.collection("formularios").doc(a.id).set({ ...d, visto: false }); } catch (er) { msg.textContent = "No se pudo mandar. Revisá la conexión y probá de nuevo."; f.querySelector("button[type=submit]").disabled = false; return; }
+  S.formularios = [{ id: a.id, alumno: a.id, ...d, enviado: new Date().toISOString() }]; S.editCuest = false; toast("¡Listo! Tu coach ya tiene tus respuestas"); if (S.cliTab === "datos") S.cliTab = "prog"; render(true); window.scrollTo({ top: 0 });
+});
 document.addEventListener("submit", async e => { if (e.target.id !== "login") return; e.preventDefault();
   const m = $("#lg-msg"); m.textContent = "Entrando…";
   const r = await sb.auth.signInWithPassword({ email: $("#lg-m").value.trim(), password: $("#lg-p").value });
@@ -4250,7 +4441,7 @@ async function salir() { await sb.auth.signOut(); location.reload(); }
     S.modoAlumno = true; S.editor = false; est.textContent = ""; document.body.classList.add("alumno");
     const r = await sb.rpc("alumno_datos", { a_id: aid, a_clave: k });
     if (r.error || !r.data) { S.cargado = true; S.linkMalo = true; render(); return; }
-    const D = r.data; S.alumnos = [D.alumno]; S.programas = (D.programas || []).map(p => ({ ...p, dias: p.dias || [] })); S.logs = (D.logs || []).filter(l => !esCuerpo(l)); S.pesos = (D.logs || []).filter(esCuerpo); S.reportes = D.reportes || []; S.seguimiento = D.seguimiento || []; S.rutas = D.rutas || [];
+    const D = r.data; S.alumnos = [D.alumno]; S.programas = (D.programas || []).map(p => ({ ...p, dias: p.dias || [] })); S.logs = (D.logs || []).filter(l => !esCuerpo(l)); S.pesos = (D.logs || []).filter(esCuerpo); S.reportes = D.reportes || []; S.seguimiento = D.seguimiento || []; S.rutas = D.rutas || []; S.formularios = D.formulario ? [{ id: aid, ...D.formulario }] : [];
     S.db = dbAlumno(aid, k); S.cargado = true; S.colsOk = true;
     const pa = progActual(aid), pid = pa?.p?.id || S.programas[0]?.id;
     if (pid) location.hash = "#ver-" + pid; else S.sinPrograma = true;
