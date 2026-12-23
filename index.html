@@ -1647,10 +1647,14 @@ function diaHTML(p, a, d, di, w) {
       <button class="sm" data-act="addex" data-id="${di}">+ Ejercicio</button></div></article>`;
 }
 
-const addSelHTML = di => `<input class="libq" id="addq-${di}" list="libdl" placeholder="🔎 Buscar en tu biblioteca (ej: dominada)" aria-label="Buscar ejercicio de la biblioteca" autocomplete="off">${libDL()}<select aria-label="Ejercicio a agregar" id="add-${di}" style="width:auto">${opt([["fuerza:dominada", "Dominada lastrada"], ["fuerza:fondos", "Fondos lastrados"], ["fuerza:sentadilla", "Sentadilla"], ["fuerza:muscleup", "Muscle up lastrado"], ["fuerza:pesomuerto", "Peso muerto"], ["fuerza:banco", "Press banca"], ["fuerza:hipthrust", "Hip thrust"]].concat(Object.entries(SKILLS).map(([k, s]) => ["estatico:" + k, s.nombre + " (hold)"])).concat([["estatico:libre", "Otro estático (segundos)"], ["accesorio:", "Ejercicio en reps"], ["accesorio:seg", "Ejercicio en segundos"]]), "")}<optgroup label="Tren inferior">${opt(TREN_INF.map(x => ["inf:" + x, x]), "")}</optgroup>${S.videos.length ? `<optgroup label="De tu biblioteca">${opt(S.videos.slice().sort((x, y) => (x.nombre || "").localeCompare(y.nombre || "")).map(v => ["lib:" + v.id, v.nombre || "Sin nombre"]), "")}</optgroup>` : ""}</select>`;
+const LIB_NO = new Set(["Explicaciones"]);
+const libUsables = () => S.videos.filter(v => v.nombre && !LIB_NO.has(v.categoria || ""));
+const addSelHTML = di => { const L = libUsables(); if (!L.length) return `<span class="muted small">Cargá ejercicios en la Biblioteca para poder agregarlos.</span>`;
+  const cats = [...new Set(L.map(v => v.categoria || "Sin categoría"))].sort((a, b) => a.localeCompare(b));
+  return `<input class="libq" id="addq-${di}" list="libdl" placeholder="🔎 Buscar ejercicio (ej: dominada)" aria-label="Buscar ejercicio de la biblioteca" autocomplete="off">${libDL()}<select aria-label="Ejercicio a agregar" id="add-${di}" style="width:auto">${cats.map(c => `<optgroup label="${esc(c)}">${opt(L.filter(v => (v.categoria || "Sin categoría") === c).sort((x, y) => x.nombre.localeCompare(y.nombre)).map(v => ["lib:" + v.id, v.nombre]), "")}</optgroup>`).join("")}</select>`; };
 /* lista de ejercicios de la biblioteca para el buscador (una sola por página) */
 function libDL() { if (S._libdl === render.n) return ""; S._libdl = render.n;
-  return `<datalist id="libdl">${[...S.videos].filter(v => v.nombre).sort((a, b) => a.nombre.localeCompare(b.nombre)).map(v => `<option value="${esc(v.nombre)}">${esc(v.categoria || "")}</option>`).join("")}</datalist>`; }
+  return `<datalist id="libdl">${libUsables().sort((a, b) => a.nombre.localeCompare(b.nombre)).map(v => `<option value="${esc(v.nombre)}">${esc(v.categoria || "")}</option>`).join("")}</datalist>`; }
 document.addEventListener("change", e => { const t = e.target; if (!t.id?.startsWith("addq-")) return;
   const di = t.id.slice(5), v = S.videos.find(x => norm(x.nombre) === norm(t.value)); if (!v) { toast("No está en tu biblioteca: elegilo de la lista que aparece mientras escribís"); return; }
   const sel = $("#add-" + di); if (!sel) return; let o = [...sel.options].find(x => x.value === "lib:" + v.id);
@@ -3334,7 +3338,9 @@ const ACT = {
   addex(di) { const p = programa(S.progSel); const N = p.semanas, a = alumno(p.alumno) || {};
     const [tipo, k] = $("#add-" + di).value.split(":"); let ex;
     if (tipo === "lib") { const v = S.videos.find(x => x.id === k); const seg = v?.registro === "seg";
-      ex = { id: uid(), tipo: seg ? "estatico" : "accesorio", sec: v?.categoria === "Movilidad" ? "movilidad" : v?.categoria === "Calentamientos" ? "calentamiento" : v?.categoria === "Hipertrofia" ? "hipertrofia" : seg ? "tecnica" : "accesorios", unidad: seg ? "seg" : "reps", nombre: v?.nombre || "Ejercicio",
+      if (v?.base && BASICOS[v.base]) ex = { id: uid(), tipo: "fuerza", sec: "fuerza", base: v.base, nombre: v.nombre, plan: olaN(N).map(([s, r, pc]) => ({ s, r, p: pc, desc: "3 min", nota: "" })), nota: "" };
+      else if (v?.registro === "carga") ex = { id: uid(), tipo: "accesorio", sec: "hipertrofia", unidad: "reps", nombre: v.nombre, plan: Array.from({ length: N }, () => ({ s: 3, r: "8 a 10", kg: null, desc: "2 min", nota: "" })), nota: "" };
+      else ex = { id: uid(), tipo: seg ? "estatico" : "accesorio", sec: v?.categoria === "Movilidad" ? "movilidad" : v?.categoria === "Calentamientos" ? "calentamiento" : v?.categoria === "Hipertrofia" ? "hipertrofia" : seg ? "tecnica" : "accesorios", unidad: seg ? "seg" : "reps", nombre: v?.nombre || "Ejercicio",
         plan: Array.from({ length: N }, (_, i) => ({ s: i === N - 1 ? 2 : 3, r: "8", seg: 10, nota: "" })), nota: "" }; }
     else if (tipo === "fuerza") ex = { id: uid(), tipo, sec: "fuerza", base: k, nombre: BASICOS[k], plan: olaN(N).map(([s, r, pc]) => ({ s, r, p: pc, desc: "3 min", nota: "" })), nota: "" };
     else if (tipo === "estatico" && k === "libre") ex = { id: uid(), tipo, sec: "tecnica", nombre: "Estático (ej: L-sit)", plan: Array.from({ length: N }, (_, i) => ({ s: i === N - 1 ? 2 : 4, seg: 10, nota: "" })), nota: "" };
